@@ -822,9 +822,9 @@ async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone
         "3️⃣ *Hablar con asistente* (asesoría y cotización IA)"
     )
     buttons = [
-        {"id": "flow_asesor",    "title": "👨‍💼 Hablar con asesor"},
+        {"id": "flow_asesor",    "title": "👨‍💼 Asesor sucursal"},
         {"id": "flow_catalogo",  "title": "🛍️ Ver productos"},
-        {"id": "flow_asistente", "title": "🦫 Hablar con asistente"}
+        {"id": "flow_asistente", "title": "🦫 Hablar asistente"}
     ]
     await _send_buttons(
         phone=phone,
