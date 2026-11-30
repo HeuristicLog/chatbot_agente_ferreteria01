@@ -227,160 +227,109 @@ async def assistant_chat(
     req: AssistantChatRequest,
     db: AsyncSession = Depends(get_db_session)
 ):
-    """Procesa consultas conversacionales del Asistente Castor con diagnóstico, comparación de marcas, guías y carruseles."""
+    """Respuestas cortas, naturales y visuales del Asistente Castor con búsqueda real en PostgreSQL."""
     try:
         msg = (req.message or "").strip().lower()
         m_type = req.message_type or "text"
         
-        # 1. Obtener productos activos de la BD para armar carruseles ricos
         stmt = select(Product).where(Product.is_active == True)
         res = await db.execute(stmt)
         all_prods = [enrich_product_item(p) for p in res.scalars().all()]
+        all_prods.sort(key=lambda x: x["score"], reverse=True)
         
-        reply = ""
-        recommended_products: List[Dict[str, Any]] = []
-        chips = ["Ver Top 5", "Comparar marcas", "¿Cómo se usa?", "Ver catálogo", "Hablar con asesor"]
+        audio_prefix = "🎙️ Te escuché. " if m_type == "audio" else ""
         
-        # Caso Audio
-        audio_prefix = "🎙️ *Nota de voz procesada:* " if m_type == "audio" else ""
-        
-        # Caso Imagen
+        # 1. Caso Imagen
         if m_type == "image":
-            reply = (
-                "🔍 *¡Foto recibida y analizada por Asistente Castor!*\n\n"
-                "He revisado la imagen que subiste. Identifico componentes de fijación / plomería en el área de trabajo.\n\n"
-                "📋 *Diagnóstico recomendado:*\n"
-                "1. Asegúrate de verificar el diámetro exacto de la rosca o tubería (1/2\" o 3/4\").\n"
-                "2. Si es para sellar fuga, limpia el residuo y aplica cinta teflón en sentido horario (5 a 7 vueltas).\n"
-                "3. Si necesitas taladrar o fijar, utiliza broca para mampostería y taco fisher del número adecuado.\n\n"
-                "¿Deseas que te recomiende las herramientas y accesorios compatibles?"
-            )
-            # Recomendar productos de plomería y herramientas
             matched = [p for p in all_prods if p["category"] in ["Plomería", "Herramientas Manuales", "Herramientas Eléctricas"]][:4]
-            recommended_products = matched
-            chips = ["Ver teflón y tuberías", "Ver taladros", "¿Cómo se instala?", "Ver catálogo"]
-            return {"success": True, "data": {"reply": reply, "products": recommended_products, "chips": chips}}
-            
-        # Caso: Horarios y Sucursales
-        if any(w in msg for w in ["horario", "sucursal", "ubicacion", "donde estan", "abierto", "direccion", "atencion"]):
-            reply = (
-                f"{audio_prefix}🏢 *HORARIOS Y SUCURSALES FERRETERÍA CASTOR* 🦫\n"
-                "━━━━━━━━━━━━━━━━━━━━\n"
-                "📍 *Sucursal Centro (Principal):* Calle Guayaquil y Espejo.\n"
-                "   • Lun a Sáb: 7:30 AM a 6:30 PM\n"
-                "   • Dom: 8:00 AM a 2:00 PM\n\n"
-                "📍 *Sucursal Norte:* Av. Eloy Alfaro y Los Pinos.\n"
-                "   • Lun a Sáb: 8:00 AM a 7:00 PM\n\n"
-                "📍 *Sucursal Sur:* Av. Maldonado y Rodrigo de Chávez.\n"
-                "   • Lun a Sáb: 8:00 AM a 6:30 PM\n\n"
-                "📍 *Sucursal Cumbayá:* Av. Interoceánica Km 11.\n"
-                "   • Lun a Sáb: 8:00 AM a 6:00 PM\n\n"
-                "📦 *Envíos a Domicilio:* Despachamos en 2 a 4 horas a todo Quito y Valles."
-            )
-            chips = ["Ver productos", "Formas de pago", "Hablar con asesor"]
-            return {"success": True, "data": {"reply": reply, "products": [], "chips": chips}}
+            return {
+                "success": True,
+                "data": {
+                    "reply": "📸 ¡Listo, vi tu foto! Para ese tipo de arreglo te recomiendo revisar estas opciones 👇 ¿De qué medida la necesitas?",
+                    "products": matched,
+                    "chips": ["Ver Top 5", "¿Cómo se instala?", "Ver tienda"]
+                }
+            }
 
-        # Caso: Formas de Pago y Envíos
+        # 2. Caso: Horarios y Sucursales
+        if any(w in msg for w in ["horario", "sucursal", "ubicacion", "donde estan", "abierto", "direccion"]):
+            reply = (
+                f"{audio_prefix}Atendemos de *Lun a Sáb (7:30 - 18:30)* y *Dom (8:00 - 14:00)*.\n"
+                "📍 Sucursales: *Centro* (Guayaquil y Espejo), *Norte* (Eloy Alfaro), *Sur* (Maldonado) y *Cumbayá*."
+            )
+            return {"success": True, "data": {"reply": reply, "products": [], "chips": ["Formas de pago", "Ver Top 5", "Ver tienda"]}}
+
+        # 3. Caso: Formas de Pago y Envíos
         if any(w in msg for w in ["pago", "pagar", "transferencia", "tarjeta", "credito", "envio", "flete", "entrega"]):
             reply = (
-                f"{audio_prefix}💳 *FORMAS DE PAGO Y ENVÍOS* 🚚\n"
-                "━━━━━━━━━━━━━━━━━━━━\n"
-                "Aceptamos los siguientes métodos en tu compra:\n\n"
-                "1. 💵 *Efectivo contra entrega:* Pagas al recibir en tu domicilio o al retirar en local.\n"
-                "2. 🏦 *Transferencia Bancaria directa:* Banco Pichincha o Banco Guayaquil (confirmación inmediata).\n"
-                "3. 💳 *Tarjetas de Débito y Crédito:* Aceptamos Visa y Mastercard con Datafast (hasta 3 meses sin intereses).\n\n"
-                "🚚 *Despachos a domicilio:* $3.50 dentro del perímetro urbano de Quito; gratis en compras mayores a $150."
+                f"{audio_prefix}Aceptamos *efectivo contra entrega*, *transferencia* (Pichincha/Guayaquil) y *tarjeta* (Datafast).\n"
+                "🚚 Envío en Quito de 2 a 4 horas ($3.50, gratis sobre $150) o retiro gratis en local."
             )
-            chips = ["Ver catálogo", "Ver Top 5", "Hablar con asesor"]
-            return {"success": True, "data": {"reply": reply, "products": [], "chips": chips}}
+            return {"success": True, "data": {"reply": reply, "products": [], "chips": ["Horarios", "Ver Top 5", "Ver tienda"]}}
 
-        # Caso: Comparar Marcas
-        if any(w in msg for w in ["comparar", "marcas", "marca", "dewalt vs", "makita vs", "diferencia"]):
+        # 4. Caso: Comparar Marcas
+        if any(w in msg for w in ["comparar", "marca", "dewalt vs", "makita vs", "diferencia"]):
             reply = (
-                f"{audio_prefix}⚖️ *COMPARATIVA TÉCNICA DE MARCAS* 🦫\n"
-                "━━━━━━━━━━━━━━━━━━━━\n"
-                "• 🟡 *DeWalt (Industrial):* Motores sin carbones (Brushless) de alto torque, baterías 20V Max de larga duración. Ideal para contratistas y trabajo pesado continuo.\n\n"
-                "• 🔵 *Makita (Profesional / Ergonómico):* Sistemas antivibración (AVT), rotomartillos SDS Plus insuperables en demolición y perforación de hormigón.\n\n"
-                "• 🔴 *Truper (Profesional / Taller):* La mejor relación calidad-precio del mercado, repuestos económicos y disponibilidad garantizada.\n\n"
-                "• 🟡 *Stanley (Gama Media Robusta):* Excelente durabilidad para instaladores y remodelación en seco.\n\n"
-                "• 🟢 *Selvalegre (Construcción):* Cemento tipo Portland de alta resistencia estructural garantizado bajo normas INEN."
+                f"{audio_prefix}Te resumo rápido:\n"
+                "• *DeWalt:* máxima fuerza para uso pesado diario.\n"
+                "• *Makita:* muy cómoda y top en rotomartillos.\n"
+                "• *Truper / Stanley:* excelente calidad a mejor precio."
             )
             matched = [p for p in all_prods if p["brand"] in ["DeWalt", "Makita", "Truper", "Stanley"]][:4]
-            chips = ["Ver Top 5", "Ver taladros", "¿Cómo se usa?", "Ver catálogo"]
-            return {"success": True, "data": {"reply": reply, "products": matched, "chips": chips}}
+            return {"success": True, "data": {"reply": reply, "products": matched, "chips": ["Ver Top 5", "¿Cómo se usa?", "Ver tienda"]}}
 
-        # Caso: Cómo se usa / Instalación paso a paso
-        if any(w in msg for w in ["como se usa", "cómo se usa", "como instalar", "cómo instalar", "paso a paso", "instrucciones", "funciona"]):
+        # 5. Caso: Cómo se usa / Instalación
+        if any(w in msg for w in ["como se usa", "cómo se usa", "como instalar", "cómo instalar", "paso a paso", "funciona"]):
             reply = (
-                f"{audio_prefix}🛠️ *GUÍA TÉCNICA PASO A PASO CASTOR* 🦫\n"
-                "━━━━━━━━━━━━━━━━━━━━\n"
-                "Sigue estas pautas para un trabajo limpio y seguro:\n\n"
-                "1️⃣ *Inspección y Seguridad:* Corta el suministro eléctrico o de agua antes de iniciar. Usa gafas y guantes de protección.\n\n"
-                "2️⃣ *Preparación de la Superficie:* Marca con lápiz y nivel de mano. Limpia restos de polvo, óxido o grasa.\n\n"
-                "3️⃣ *Selección de Accesorio:* Usa broca específica (concreto/metal/madera) y ajusta el mandril firmemente.\n\n"
-                "4️⃣ *Velocidad y Presión:* Comienza a baja revolución para guiar la punta y aumenta gradualmente sin forzar el motor.\n\n"
-                "💡 *Tip de Asesor Castor:* No dejes que la herramienta se sobrecaliente en trabajos continuos; realiza pausas breves cada 15 min."
+                f"{audio_prefix}Pasos rápidos:\n"
+                "1️⃣ Limpia el área y usa gafas/guantes.\n"
+                "2️⃣ Usa la broca o accesorio del material correcto.\n"
+                "3️⃣ Empieza suave para guiar y luego sube la potencia sin forzar."
             )
             matched = [p for p in all_prods if p["category"] in ["Herramientas Eléctricas", "Herramientas Manuales"]][:3]
-            chips = ["Comparar marcas", "Ver Top 5", "Ver accesorios", "Ver catálogo"]
-            return {"success": True, "data": {"reply": reply, "products": matched, "chips": chips}}
+            return {"success": True, "data": {"reply": reply, "products": matched, "chips": ["Comparar marcas", "Ver Top 5", "Ver tienda"]}}
 
-        # Caso: Rankings Top 5 / Top 10
-        if any(w in msg for w in ["top 5", "top 10", "los mejores", "mejores", "mas vendidos", "ranking"]):
-            reply = (
-                f"{audio_prefix}🏆 *TOP MEJORES PRODUCTOS VALORADOS* ⭐\n"
-                "━━━━━━━━━━━━━━━━━━━━\n"
-                "Estos son los productos con mayor calificación (4.8 a 4.9 ⭐) y mejor rendimiento comprobado por nuestros clientes en obra y talleres:"
-            )
-            # Ordenar por score y tomar top 5
-            top_list = sorted(all_prods, key=lambda x: x["score"], reverse=True)[:5]
-            chips = ["Comparar marcas", "¿Cómo se usa?", "Ver catálogo", "Hablar con asesor"]
-            return {"success": True, "data": {"reply": reply, "products": top_list, "chips": chips}}
+        # 6. Caso: Top 5 / Top 10
+        if any(w in msg for w in ["top 5", "top 10", "mejores", "mas vendidos", "ranking"]):
+            limit = 10 if "10" in msg else 5
+            reply = f"{audio_prefix}Aquí tienes nuestro *Top {limit}* mejor calificado por clientes 👇"
+            return {"success": True, "data": {"reply": reply, "products": all_prods[:limit], "chips": ["Comparar marcas", "¿Cómo se usa?", "Ver tienda"]}}
 
-        # Búsqueda de Productos Específicos (Taladros, Tuberías, Pintura, Cemento, etc.)
-        matched_category = None
-        if any(w in msg for w in ["taladro", "rotomartillo", "sierra", "esmeril", "electrica"]):
-            matched_category = "Herramientas Eléctricas"
-        elif any(w in msg for w in ["martillo", "destornillador", "flexometro", "cinta", "manual"]):
-            matched_category = "Herramientas Manuales"
-        elif any(w in msg for w in ["bomba", "tubo", "tubería", "agua", "plomeria", "pvc"]):
-            matched_category = "Plomería"
-        elif any(w in msg for w in ["cemento", "carretilla", "pala", "varilla", "hierro", "arena"]):
-            matched_category = "Construcción"
-        elif any(w in msg for w in ["cable", "tomacorriente", "multimetro", "luz", "electric"]):
-            matched_category = "Electricidad"
-        elif any(w in msg for w in ["tornillo", "perno", "fijacion", "taco"]):
-            matched_category = "Tornillos"
+        # 7. Búsqueda inteligente directa por palabras clave en productos reales
+        stop_words = {"hola", "buenas", "busco", "necesito", "quiero", "tienen", "para", "como", "precio", "cuanto", "cuesta", "unos", "unas", "una", "con", "por", "favor"}
+        tokens = [t for t in msg.replace("?", "").replace("¿", "").split() if len(t) >= 3 and t not in stop_words]
+        
+        direct_matches = []
+        if tokens:
+            for p in all_prods:
+                haystack = f"{p['name']} {p['category']} {p['brand']} {p['description']}".lower()
+                if any(t in haystack for t in tokens):
+                    direct_matches.append(p)
 
-        if matched_category:
-            if matched_category == "Tornillos":
-                prods = [p for p in all_prods if "tornillo" in p["name"].lower() or "perno" in p["name"].lower() or "FIJ" in p["sku"]][:5]
-            else:
-                prods = [p for p in all_prods if p["category"] == matched_category][:5]
-                
-            reply = (
-                f"{audio_prefix}🦫 *ASESORÍA TÉCNICA CASTOR* 🛠️\n"
-                "━━━━━━━━━━━━━━━━━━━━\n"
-                f"Para proyectos de *{matched_category}*, evalúa estos dos puntos clave:\n"
-                "1. *¿Frecuencia de uso?* Si es para trabajo pesado continuo, te recomiendo marcas industriales como DeWalt o Makita.\n"
-                "2. *¿Presupuesto optimizado?* Opciones como Truper y Tramontina brindan excelente durabilidad a un costo accesible.\n\n"
-                "Aquí tienes los modelos recomendados con stock disponible inmediato:"
-            )
-            chips = ["Ver Top 5", "Comparar marcas", "¿Cómo se usa?", "Ver catálogo"]
-            return {"success": True, "data": {"reply": reply, "products": prods, "chips": chips}}
+        if direct_matches:
+            reply = f"{audio_prefix}¡Sí tenemos! Te muestro las mejores opciones disponibles 👇 ¿Es para uso en casa o trabajo pesado?"
+            return {
+                "success": True,
+                "data": {
+                    "reply": reply,
+                    "products": direct_matches[:5],
+                    "chips": ["Comparar marcas", "¿Cómo se usa?", "Ver Top 5", "Ver tienda"]
+                }
+            }
 
-        # Caso General / Saludo / Diagnóstico Inicial
+        # 8. Respuesta natural de diagnóstico general
         reply = (
-            f"{audio_prefix}👋 ¡Hola! Soy *Castor* 🦫, tu asesor técnico de *Ferretería Castor*.\n\n"
-            "Estoy para ayudarte a elegir la herramienta y material exacto sin gastar de más. Cuéntame:\n\n"
-            "1️⃣ *¿Qué proyecto, reparación o instalación vas a realizar?*\n"
-            "2️⃣ *¿Es para uso profesional continuo en obra o para reparaciones en casa?*\n\n"
-            "O si prefieres, envíame un **audio** 🎙️ o una **foto** 📸 de la pieza que necesitas y te asesoro al instante."
+            f"{audio_prefix}¡Hola! Cuéntame qué quieres reparar o construir y te recomiendo lo exacto sin gastar de más.\n"
+            "Mientras tanto, mira lo más pedido hoy 👇"
         )
-        # Mostrar los 4 productos estrella generales
-        top_general = sorted(all_prods, key=lambda x: x["score"], reverse=True)[:4]
-        chips = ["Ver Top 5", "Comparar marcas", "Horarios y sucursales", "Formas de pago", "Ver catálogo"]
-        return {"success": True, "data": {"reply": reply, "products": top_general, "chips": chips}}
+        return {
+            "success": True,
+            "data": {
+                "reply": reply,
+                "products": all_prods[:4],
+                "chips": ["Ver Top 5", "Comparar marcas", "Horarios", "Formas de pago"]
+            }
+        }
 
     except Exception as e:
         logger.error(f"Error in assistant_chat: {e}")
@@ -639,13 +588,32 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     
+    /* CRITICAL: Native dialog must stay hidden until opened */
+    dialog:not([open]) {
+      display: none !important;
+    }
+    dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+    dialog.bottom-sheet[open] {
+      margin: auto auto 0 auto;
+      width: 100%;
+      max-width: 28rem;
+      max-height: 90dvh;
+    }
+    dialog.center-modal[open] {
+      margin: auto;
+      width: calc(100% - 2rem);
+      max-width: 22rem;
+    }
     dialog:modal {
       overscroll-behavior: contain;
     }
     dialog::backdrop {
       overflow: hidden;
       overscroll-behavior: contain;
-      background: rgba(15, 23, 42, 0.7);
+      background: rgba(15, 23, 42, 0.65);
       backdrop-filter: blur(4px);
     }
 
@@ -655,11 +623,11 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
       overflow-x: auto;
       scroll-snap-type: x mandatory;
       -webkit-overflow-scrolling: touch;
-      gap: 0.75rem;
+      gap: 0.55rem;
     }
     .carousel-item {
       scroll-snap-align: start;
-      flex: 0 0 220px;
+      flex: 0 0 162px;
     }
     @keyframes pulse-ring {
       0% { transform: scale(0.95); opacity: 0.8; }
@@ -741,20 +709,20 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
 
         <!-- Selector de Sucursal y Rankings -->
         <div class="mt-2.5 flex items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-1.5 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 text-slate-600 text-[11px]">
-            <i class="fa-solid fa-location-dot text-teal-600"></i>
-            <select id="sucursal-select" onchange="changeSucursal(this.value)" class="bg-transparent font-medium text-slate-800 focus:outline-none cursor-pointer">
-              <option value="Centro" selected>Suc. Centro (Principal)</option>
-              <option value="Norte">Suc. Norte (Eloy Alfaro)</option>
-              <option value="Sur">Suc. Sur (Maldonado)</option>
+          <div class="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 text-slate-600 text-[11px] min-w-0">
+            <i class="fa-solid fa-location-dot text-teal-600 shrink-0"></i>
+            <select id="sucursal-select" onchange="changeSucursal(this.value)" class="bg-transparent font-medium text-slate-800 focus:outline-none cursor-pointer truncate max-w-[130px]">
+              <option value="Centro" selected>Suc. Centro</option>
+              <option value="Norte">Suc. Norte</option>
+              <option value="Sur">Suc. Sur</option>
               <option value="Cumbayá">Suc. Cumbayá</option>
             </select>
           </div>
           <!-- Filtro rápido de Rankings Top 5 / Top 10 -->
-          <div class="flex items-center gap-1">
-            <button onclick="filterTopRank(0)" id="rank-btn-all" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-teal-700 text-white transition">Todos</button>
-            <button onclick="filterTopRank(5)" id="rank-btn-top5" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700 transition">🏆 Top 5</button>
-            <button onclick="filterTopRank(10)" id="rank-btn-top10" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-orange-50 hover:text-orange-700 transition">🔥 Top 10</button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="filterTopRank(0)" id="rank-btn-all" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-teal-700 text-white transition whitespace-nowrap shrink-0">Todos</button>
+            <button onclick="filterTopRank(5)" id="rank-btn-top5" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700 transition whitespace-nowrap shrink-0">🏆 Top 5</button>
+            <button onclick="filterTopRank(10)" id="rank-btn-top10" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-orange-50 hover:text-orange-700 transition whitespace-nowrap shrink-0">🔥 Top 10</button>
           </div>
         </div>
 
@@ -843,14 +811,11 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
       </div>
 
       <!-- Burbuja Flotante del Asistente Castor (Micro-Animación) -->
-      <div class="fixed bottom-16 right-4 z-30 flex items-center gap-2">
-        <div class="hidden sm:flex bg-slate-900/90 text-white text-[11px] font-semibold px-2.5 py-1 rounded-full shadow-lg backdrop-blur-xs border border-teal-500/30 animate-bounce">
-          ¿Buscas algo? 🦫
-        </div>
-        <button onclick="openAssistantModal()" class="relative group w-13 h-13 rounded-2xl bg-gradient-to-tr from-teal-700 to-emerald-500 text-white shadow-xl shadow-teal-900/40 flex items-center justify-center transition transform hover:scale-105 active:scale-95 border-2 border-white" title="Pedir Asistencia a Castor">
-          <div class="absolute inset-0 rounded-2xl bg-teal-400 opacity-40 pulse-ring"></div>
-          <span class="text-2xl relative z-10">🦫</span>
-          <span class="absolute -top-1 -right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-white rounded-full"></span>
+      <div id="floating-assistant-bubble" class="fixed bottom-5 right-4 z-30 flex items-center gap-2 transition-all duration-200">
+        <button onclick="openAssistantModal()" class="relative group flex items-center gap-2 pl-3 pr-2.5 py-2 rounded-full bg-gradient-to-tr from-teal-700 to-emerald-600 text-white shadow-xl shadow-teal-900/35 transition active:scale-95 border-2 border-white" title="Pedir Asistencia a Castor">
+          <span class="text-xs font-bold whitespace-nowrap">¿Buscas algo?</span>
+          <span class="text-lg leading-none">🦫</span>
+          <span class="absolute -top-0.5 -right-0.5 w-3 h-3 bg-emerald-400 border-2 border-white rounded-full animate-pulse"></span>
         </button>
       </div>
 
@@ -862,71 +827,61 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
     <div id="bot-mode-view" class="hidden flex-1 flex flex-col h-[100dvh]">
       
       <!-- Header del Chat del Bot -->
-      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-3 shadow-xs flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <div class="relative w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-700 to-emerald-600 flex items-center justify-center text-white shadow-md">
-            <span class="text-xl">🦫</span>
-            <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"></span>
+      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="relative w-9 h-9 rounded-2xl bg-gradient-to-tr from-teal-700 to-emerald-600 flex items-center justify-center text-white shadow-sm shrink-0">
+            <span class="text-lg">🦫</span>
+            <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></span>
           </div>
-          <div>
-            <h2 class="font-black text-slate-900 text-sm leading-tight flex items-center gap-1.5">
-              Asistente Castor
-              <span class="bg-emerald-50 text-emerald-700 text-[10px] font-bold px-1.5 py-0.2 rounded border border-emerald-200">IA Activa</span>
-            </h2>
-            <p class="text-[11px] text-teal-700 font-medium">Asesoría Técnica y Cotización</p>
+          <div class="min-w-0">
+            <h2 class="font-black text-slate-900 text-sm leading-tight truncate">Asistente Castor</h2>
+            <p class="text-[11px] text-emerald-600 font-semibold leading-tight truncate">En línea • Asesor ferretero</p>
           </div>
         </div>
 
         <!-- Acciones: Switch a Catálogo + Carrito -->
-        <div class="flex items-center gap-2">
-          <button onclick="switchMode('catalog')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition active:scale-95 border border-slate-200" title="Ver Catálogo Completo">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="switchMode('catalog')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 transition active:scale-95 border border-slate-200 whitespace-nowrap" title="Ver Catálogo Completo">
             <span>🛍️</span>
             <span>Tienda</span>
           </button>
-          <button onclick="openCartDialog()" class="relative p-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 transition active:scale-95 border border-teal-200">
-            <i class="fa-solid fa-cart-shopping text-base"></i>
+          <button onclick="openCartDialog()" class="relative p-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 transition active:scale-95 border border-teal-200">
+            <i class="fa-solid fa-cart-shopping text-sm"></i>
             <span id="cart-badge-bot" class="hidden absolute -top-1.5 -right-1.5 bg-red-500 text-white font-bold text-[10px] w-5 h-5 rounded-full flex items-center justify-center shadow-md animate-bounce">0</span>
           </button>
         </div>
       </header>
 
       <!-- Feed Conversacional Scrollable -->
-      <main id="chat-messages-container" class="flex-1 overflow-y-auto p-4 space-y-3.5 bg-slate-100/60">
-        <!-- Mensaje de Bienvenida del Bot con Diagnóstico Inicial -->
-        <div class="flex items-start gap-2.5 max-w-[92%]">
-          <div class="w-8 h-8 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-sm text-sm">🦫</div>
-          <div class="space-y-1.5">
-            <div class="bg-white p-3.5 rounded-2xl rounded-tl-xs shadow-xs border border-slate-200 text-xs text-slate-800 space-y-2">
-              <p class="font-bold text-teal-900 text-xs flex items-center gap-1">
-                <span>👋 ¡Hola! Soy Castor, tu asesor técnico.</span>
-              </p>
-              <p>Antes de recomendarte cualquier producto, me gusta entender tu necesidad exacta para que no gastes de más:</p>
-              <div class="bg-teal-50/70 p-2.5 rounded-xl border border-teal-200/60 space-y-1 text-[11px] text-teal-900">
-                <p>1️⃣ <strong>¿Qué proyecto o daño vas a solucionar?</strong></p>
-                <p>2️⃣ <strong>¿Es para obra pesada o para arreglos del hogar?</strong></p>
-              </div>
-              <p class="text-[11px] text-slate-500">También puedes enviarme un <strong>audio</strong> 🎙️ o una <strong>foto</strong> 📸 de la pieza que necesitas.</p>
+      <main id="chat-messages-container" class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-100/60">
+        <!-- Mensaje de Bienvenida Corto y Natural -->
+        <div class="flex items-start gap-2 max-w-[92%]">
+          <div class="w-7 h-7 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-xs text-xs">🦫</div>
+          <div class="space-y-1">
+            <div class="bg-white p-3 rounded-2xl rounded-tl-xs shadow-xs border border-slate-200 text-xs text-slate-800 space-y-1.5 leading-relaxed">
+              <p>¡Hola! Soy <strong>Castor</strong> 🦫. Cuéntame qué quieres reparar o construir y te ayudo a elegir lo mejor.</p>
+              <p class="text-[11px] text-slate-500">Escríbeme, graba un audio 🎙️ o envía una foto 📸.</p>
             </div>
-            <span class="text-[10px] text-slate-400 pl-1">Ahora • Asistente Castor</span>
+            <span class="text-[10px] text-slate-400 pl-1">Ahora</span>
           </div>
         </div>
 
         <!-- Chips de Sugerencia Iniciales -->
-        <div id="initial-chips-container" class="flex flex-wrap gap-1.5 pt-1 pl-10">
-          <button onclick="sendQuickQuery('Ver Top 5')" class="px-2.5 py-1 rounded-full bg-white border border-teal-200 text-teal-800 text-[11px] font-bold shadow-xs hover:bg-teal-50 active:scale-95 transition">
-            🏆 Ver Top 5
+        <div id="initial-chips-container" class="flex flex-wrap gap-1.5 pt-0.5 pl-9">
+          <button onclick="sendQuickQuery('Ver Top 5')" class="px-2.5 py-1 rounded-full bg-white border border-teal-200 text-teal-800 text-[11px] font-bold shadow-xs hover:bg-teal-50 active:scale-95 transition whitespace-nowrap">
+            🏆 Top 5
           </button>
-          <button onclick="sendQuickQuery('Comparar marcas DeWalt y Makita')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition">
-            ⚖️ Comparar marcas
+          <button onclick="sendQuickQuery('Busco un taladro')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition whitespace-nowrap">
+            🔧 Taladros
           </button>
-          <button onclick="sendQuickQuery('¿Cómo se usa un rotomartillo?')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition">
-            🛠️ ¿Cómo se usa?
+          <button onclick="sendQuickQuery('Comparar marcas')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition whitespace-nowrap">
+            ⚖️ Marcas
           </button>
-          <button onclick="sendQuickQuery('Horarios y sucursales')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition">
-            🏢 Horarios y sucursales
+          <button onclick="sendQuickQuery('Horarios y sucursales')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition whitespace-nowrap">
+            🏢 Horarios
           </button>
-          <button onclick="sendQuickQuery('Formas de pago y envíos')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition">
-            💳 Formas de pago
+          <button onclick="sendQuickQuery('Formas de pago')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition whitespace-nowrap">
+            💳 Pagos
           </button>
         </div>
       </main>
@@ -1007,13 +962,13 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
          ══════════════════════════════════════════════════════════ -->
 
     <!-- DIALOG 1: ASISTENTE FLOTANTE (Abierto desde Modo Catálogo) -->
-    <dialog id="assistant-dialog" class="w-full max-w-md h-[88dvh] max-h-[88dvh] m-0 self-end rounded-t-3xl bg-white p-0 shadow-2xl flex flex-col border border-slate-200">
-      <div class="p-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between rounded-t-3xl">
+    <dialog id="assistant-dialog" class="bottom-sheet h-[84dvh] rounded-t-3xl bg-white p-0 shadow-2xl border border-slate-200">
+      <div class="p-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between rounded-t-3xl shrink-0">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-teal-700 text-white flex items-center justify-center text-sm shadow">🦫</div>
           <div>
-            <h3 class="font-bold text-slate-900 text-xs">Asistente Castor In-App</h3>
-            <p class="text-[10px] text-teal-700 font-medium">Asesoría técnica sin perder tu carrito</p>
+            <h3 class="font-bold text-slate-900 text-xs">Asistente Castor</h3>
+            <p class="text-[10px] text-emerald-600 font-semibold">En línea • Sin perder tu carrito</p>
           </div>
         </div>
         <button onclick="closeAssistantModal()" class="w-7 h-7 rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition">
@@ -1022,17 +977,16 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
       </div>
       <!-- Feed de mensajes del modal -->
       <div id="modal-chat-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-100/60 text-xs">
-        <div class="bg-white p-3 rounded-2xl rounded-tl-xs border border-slate-200 shadow-xs space-y-1.5">
-          <p class="font-bold text-teal-900 text-xs">🦫 ¡Hola! ¿En qué herramienta o material te asesoro?</p>
-          <p class="text-[11px] text-slate-600">Puedo recomendarte los mejores productos comparando marcas, o responderte cómo instalarlos.</p>
+        <div class="bg-white p-3 rounded-2xl rounded-tl-xs border border-slate-200 shadow-xs space-y-1">
+          <p class="text-slate-800">¡Hola! Soy <strong>Castor</strong> 🦫. ¿Qué herramienta o material buscas hoy?</p>
         </div>
       </div>
       <!-- Barra inferior rápida del modal -->
-      <div class="p-2.5 border-t border-slate-200 bg-white flex items-center gap-1.5">
+      <div class="p-2.5 border-t border-slate-200 bg-white flex items-center gap-1.5 shrink-0">
         <input 
           type="text" 
           id="modal-chat-input" 
-          placeholder="Escribe tu consulta aquí..." 
+          placeholder="Ej: busco un taladro, cemento..." 
           class="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none"
           onkeydown="if(event.key === 'Enter') submitModalChatMessage()"
         >
@@ -1043,16 +997,16 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
     </dialog>
 
     <!-- DIALOG 2: CARRITO DE COMPRAS Y CHECKOUT ODOO -->
-    <dialog id="cart-dialog" class="w-full max-w-md h-[90dvh] max-h-[90dvh] m-0 self-end rounded-t-3xl bg-white p-0 shadow-2xl flex flex-col border border-slate-200">
+    <dialog id="cart-dialog" class="bottom-sheet h-[88dvh] rounded-t-3xl bg-white p-0 shadow-2xl border border-slate-200">
       <!-- Header del Carrito -->
-      <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 rounded-t-3xl">
+      <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 rounded-t-3xl shrink-0">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center text-sm font-bold">
             <i class="fa-solid fa-cart-shopping"></i>
           </div>
           <div>
-            <h2 class="font-black text-slate-900 text-sm">Tu Carrito de Compras</h2>
-            <p class="text-[11px] text-slate-500" id="cart-drawer-count">0 productos seleccionados</p>
+            <h2 class="font-black text-slate-900 text-sm">Tu Carrito</h2>
+            <p class="text-[11px] text-slate-500" id="cart-drawer-count">0 productos</p>
           </div>
         </div>
         <button onclick="closeCartDialog()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition">
@@ -1065,8 +1019,8 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
         <!-- Renderizado dinámicamente -->
       </div>
 
-      <!-- Formulario de Checkout y Totales -->
-      <div class="p-4 border-t border-slate-200 bg-slate-50 space-y-3 text-xs">
+      <!-- Formulario de Checkout y Totales (Solo visible cuando hay productos) -->
+      <div id="cart-checkout-section" class="hidden p-4 border-t border-slate-200 bg-slate-50 space-y-2.5 text-xs shrink-0 overflow-y-auto max-h-[55dvh]">
         <!-- Tipo de Entrega -->
         <div>
           <label class="font-bold text-slate-700 block mb-1">Método de Entrega:</label>
@@ -1082,7 +1036,7 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
 
         <div id="address-field-container" class="hidden space-y-1">
           <label class="font-bold text-slate-700 block">Dirección de Entrega:</label>
-          <input id="checkout-address" type="text" placeholder="Ej: Av. 10 de Agosto y Colón, Edif. Central..." class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
+          <input id="checkout-address" type="text" placeholder="Ej: Av. 10 de Agosto y Colón..." class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
         </div>
 
         <!-- Datos del Cliente -->
@@ -1102,19 +1056,19 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
           <label class="font-bold text-slate-700">Forma de Pago:</label>
           <select id="checkout-payment" class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-teal-600 focus:outline-none">
             <option value="efectivo">💵 Efectivo contra entrega</option>
-            <option value="transferencia">🏦 Transferencia Bancaria (Pichincha / Guayaquil)</option>
-            <option value="tarjeta">💳 Tarjeta Débito / Crédito (+ Datafast)</option>
+            <option value="transferencia">🏦 Transferencia (Pichincha / Guayaquil)</option>
+            <option value="tarjeta">💳 Tarjeta Débito / Crédito (Datafast)</option>
           </select>
         </div>
 
         <!-- Resumen de Costos -->
-        <div class="bg-white p-3 rounded-xl border border-slate-200 space-y-1 text-xs">
+        <div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-1 text-xs">
           <div class="flex justify-between text-slate-500">
             <span>Subtotal:</span>
             <span id="cart-summary-subtotal" class="font-semibold">$0.00</span>
           </div>
           <div class="flex justify-between text-slate-500">
-            <span>IVA (15% Ecuador):</span>
+            <span>IVA (15%):</span>
             <span id="cart-summary-tax" class="font-semibold">$0.00</span>
           </div>
           <div class="flex justify-between text-sm font-black text-slate-900 pt-1 border-t border-slate-100">
@@ -1132,7 +1086,7 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
     </dialog>
 
     <!-- DIALOG 3: PEDIDO EXITOSO CON ODOO -->
-    <dialog id="order-success-dialog" class="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl border border-slate-100 text-center">
+    <dialog id="order-success-dialog" class="center-modal rounded-3xl bg-white p-6 shadow-2xl border border-slate-100 text-center">
       <div class="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-3 text-3xl shadow-sm">
         <i class="fa-solid fa-circle-check"></i>
       </div>
@@ -1364,9 +1318,9 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
 
     function filterTopRank(rank) {
       currentTopRank = rank;
-      document.getElementById('rank-btn-all').className = rank === 0 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-teal-700 text-white transition' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
-      document.getElementById('rank-btn-top5').className = rank === 5 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-amber-600 text-white transition' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 transition';
-      document.getElementById('rank-btn-top10').className = rank === 10 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-orange-600 text-white transition' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-orange-50 transition';
+      document.getElementById('rank-btn-all').className = rank === 0 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-teal-700 text-white transition whitespace-nowrap shrink-0' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition whitespace-nowrap shrink-0';
+      document.getElementById('rank-btn-top5').className = rank === 5 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-amber-600 text-white transition whitespace-nowrap shrink-0' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 transition whitespace-nowrap shrink-0';
+      document.getElementById('rank-btn-top10').className = rank === 10 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-orange-600 text-white transition whitespace-nowrap shrink-0' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-orange-50 transition whitespace-nowrap shrink-0';
       renderCatalogProducts();
     }
 
@@ -1459,18 +1413,30 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
         badgeBot.classList.add('hidden');
       }
 
-      // Barra Flotante Inferior en Catálogo
+      // Barra Flotante Inferior en Catálogo + Posición inteligente de Burbuja Asistente
       const floatingBar = document.getElementById('floating-cart-bar');
+      const floatingBubble = document.getElementById('floating-assistant-bubble');
+      const checkoutSection = document.getElementById('cart-checkout-section');
       if (count > 0) {
         floatingBar.classList.remove('hidden');
         document.getElementById('floating-cart-count').innerText = count;
         document.getElementById('floating-cart-total').innerText = `$${total.toFixed(2)}`;
+        if (floatingBubble) {
+          floatingBubble.classList.remove('bottom-5');
+          floatingBubble.classList.add('bottom-20');
+        }
+        if (checkoutSection) checkoutSection.classList.remove('hidden');
       } else {
         floatingBar.classList.add('hidden');
+        if (floatingBubble) {
+          floatingBubble.classList.remove('bottom-20');
+          floatingBubble.classList.add('bottom-5');
+        }
+        if (checkoutSection) checkoutSection.classList.add('hidden');
       }
 
       // Totales del Drawer
-      document.getElementById('cart-drawer-count').innerText = `${count} productos seleccionados`;
+      document.getElementById('cart-drawer-count').innerText = `${count} productos`;
       document.getElementById('cart-summary-subtotal').innerText = `$${subtotal.toFixed(2)}`;
       document.getElementById('cart-summary-tax').innerText = `$${tax.toFixed(2)}`;
       document.getElementById('cart-summary-total').innerText = `$${total.toFixed(2)}`;
@@ -1644,8 +1610,55 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
     // ──────────────────────────────────────────────────────────
 
     function sendQuickQuery(text) {
+      const low = (text || '').toLowerCase();
+      if (low.includes('ver tienda') || low.includes('ver catálogo') || low.includes('ver catalogo')) {
+        switchMode('catalog');
+        return;
+      }
       document.getElementById('chat-text-input').value = text;
       submitChatMessage();
+    }
+
+    function addFromChat(prodId, btnEl) {
+      updateCartItem(prodId, 1);
+      if (btnEl) {
+        const orig = btnEl.innerHTML;
+        btnEl.innerHTML = '<i class="fa-solid fa-check"></i> Agregado';
+        btnEl.classList.add('bg-emerald-600');
+        setTimeout(() => {
+          btnEl.innerHTML = orig;
+          btnEl.classList.remove('bg-emerald-600');
+        }, 1200);
+      }
+    }
+
+    function buildCompactCarouselHtml(products) {
+      if (!products || products.length === 0) return '';
+      return `
+        <div class="mt-2 pt-2 border-t border-slate-100">
+          <div class="carousel-container no-scrollbar py-0.5">
+            ${products.map(p => `
+              <div class="carousel-item bg-slate-50 border border-slate-200/90 rounded-xl p-2 flex flex-col justify-between shadow-xs">
+                <div class="relative w-full h-16 bg-white rounded-lg overflow-hidden border border-slate-100 mb-1.5 flex items-center justify-center">
+                  <img src="${p.image_url}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.src='https://images.unsplash.com/photo-1504148455328-c376907d081c?w=400&auto=format&fit=crop&q=80'">
+                  ${p.ranking_badge ? `<span class="absolute top-0.5 left-0.5 bg-amber-500/95 text-white font-extrabold text-[8px] px-1 py-0.5 rounded leading-none">${p.ranking_badge}</span>` : ''}
+                </div>
+                <div>
+                  <span class="text-[8px] font-bold text-teal-700 uppercase block leading-none">${p.brand}</span>
+                  <h5 class="font-bold text-slate-900 text-[11px] leading-snug line-clamp-2 mt-0.5" title="${p.name}">${p.name}</h5>
+                  <div class="flex items-center justify-between mt-1">
+                    <span class="font-black text-slate-900 text-xs">$${p.price.toFixed(2)}</span>
+                    <span class="text-[9px] text-amber-500 font-bold">⭐ ${p.rating}</span>
+                  </div>
+                </div>
+                <button onclick="addFromChat('${p.id}', this)" class="mt-1.5 w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-1 rounded-lg text-[10px] active:scale-95 transition flex items-center justify-center gap-1">
+                  <i class="fa-solid fa-plus text-[9px]"></i> Agregar
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
     }
 
     async function submitChatMessage() {
@@ -1759,51 +1772,21 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
     function appendBotResponse(replyText, products, chips) {
       const container = document.getElementById('chat-messages-container');
       const botDiv = document.createElement('div');
-      botDiv.className = 'flex items-start gap-2.5 max-w-[96%]';
+      botDiv.className = 'flex items-start gap-2 max-w-[96%]';
 
       // Parse markdown-like bold text (*text*)
       const formattedReply = replyText.replace(/\\*([^\\*]+)\\*/g, '<strong>$1</strong>').replace(/\\n/g, '<br>');
 
-      // Carrusel de Productos si existen recomendaciones
-      let carouselHtml = '';
-      if (products && products.length > 0) {
-        carouselHtml = `
-          <div class="mt-2.5 pt-2 border-t border-slate-100">
-            <p class="text-[10px] font-black uppercase text-teal-800 tracking-wider mb-1.5 flex items-center gap-1">
-              <span>🛠️ Productos recomendados con stock:</span>
-            </p>
-            <div class="carousel-container no-scrollbar py-1">
-              ${products.map(p => `
-                <div class="carousel-item bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex flex-col justify-between shadow-xs">
-                  <div class="relative w-full h-24 bg-white rounded-lg overflow-hidden border border-slate-100 mb-1.5 flex items-center justify-center">
-                    <img src="${p.image_url}" alt="${p.name}" class="w-full h-full object-cover">
-                    ${p.ranking_badge ? `<span class="absolute top-1 left-1 bg-amber-500 text-white font-extrabold text-[8px] px-1 py-0.5 rounded shadow leading-none">${p.ranking_badge}</span>` : ''}
-                  </div>
-                  <div>
-                    <span class="text-[9px] font-bold text-teal-700 uppercase">${p.brand}</span>
-                    <h5 class="font-bold text-slate-900 text-xs leading-tight line-clamp-1" title="${p.name}">${p.name}</h5>
-                    <div class="flex items-center justify-between mt-1">
-                      <span class="font-black text-slate-900 text-xs">$${p.price.toFixed(2)}</span>
-                      <span class="text-[9px] text-amber-500 font-bold">⭐ ${p.rating}</span>
-                    </div>
-                  </div>
-                  <button onclick="updateCartItem('${p.id}', 1)" class="mt-2 w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-1.5 rounded-lg text-[10px] shadow-xs active:scale-95 transition flex items-center justify-center gap-1">
-                    <i class="fa-solid fa-cart-plus"></i> + Agregar
-                  </button>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      }
+      // Carrusel compacto de productos con imágenes pequeñas
+      const carouselHtml = buildCompactCarouselHtml(products);
 
       // Chips de sugerencia rápida
       let chipsHtml = '';
       if (chips && chips.length > 0) {
         chipsHtml = `
-          <div class="flex flex-wrap gap-1.5 pt-1 pl-10">
+          <div class="flex flex-wrap gap-1.5 pt-0.5 pl-9">
             ${chips.map(c => `
-              <button onclick="sendQuickQuery('${escapeHtml(c)}')" class="px-2.5 py-1 rounded-full bg-white border border-teal-200 text-teal-800 text-[11px] font-bold shadow-xs hover:bg-teal-50 active:scale-95 transition">
+              <button onclick="sendQuickQuery('${escapeHtml(c)}')" class="px-2.5 py-1 rounded-full bg-white border border-teal-200 text-teal-800 text-[11px] font-bold shadow-xs hover:bg-teal-50 active:scale-95 transition whitespace-nowrap">
                 ${c}
               </button>
             `).join('')}
@@ -1812,13 +1795,13 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
       }
 
       botDiv.innerHTML = `
-        <div class="w-8 h-8 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-xs text-sm">🦫</div>
-        <div class="space-y-1.5 flex-1 min-w-0">
-          <div class="bg-white p-3.5 rounded-2xl rounded-tl-xs shadow-xs border border-slate-200 text-xs text-slate-800 space-y-1.5">
+        <div class="w-7 h-7 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-xs text-xs">🦫</div>
+        <div class="space-y-1 flex-1 min-w-0">
+          <div class="bg-white p-3 rounded-2xl rounded-tl-xs shadow-xs border border-slate-200 text-xs text-slate-800 leading-relaxed">
             <div>${formattedReply}</div>
             ${carouselHtml}
           </div>
-          <span class="text-[10px] text-slate-400 pl-1">Ahora • Asistente Castor</span>
+          <span class="text-[10px] text-slate-400 pl-1">Ahora</span>
         </div>
       `;
 
@@ -1831,7 +1814,7 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
       container.scrollTop = container.scrollHeight;
     }
 
-    // Modal Chat Submission
+    // Modal Chat Submission (también con carrusel compacto de productos)
     async function submitModalChatMessage() {
       const input = document.getElementById('modal-chat-input');
       const text = input.value.trim();
@@ -1853,9 +1836,10 @@ CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
         const json = await res.json();
         if (json.success) {
           const botDiv = document.createElement('div');
-          botDiv.className = 'bg-white p-3 rounded-2xl rounded-tl-xs border border-slate-200 text-xs space-y-1.5';
+          botDiv.className = 'bg-white p-3 rounded-2xl rounded-tl-xs border border-slate-200 text-xs leading-relaxed';
           const formatted = json.data.reply.replace(/\\*([^\\*]+)\\*/g, '<strong>$1</strong>').replace(/\\n/g, '<br>');
-          botDiv.innerHTML = formatted;
+          const carouselHtml = buildCompactCarouselHtml(json.data.products);
+          botDiv.innerHTML = `<div>${formatted}</div>${carouselHtml}`;
           container.appendChild(botDiv);
         }
       } catch (e) {

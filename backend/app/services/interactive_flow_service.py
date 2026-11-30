@@ -811,15 +811,12 @@ async def _record_prev_menu(phone: str, menu_id: str):
         pass
 
 async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone_number_id: Optional[str] = None):
-    """Menú de bienvenida dinámico y corto: 3 opciones claras (Asesor, Catálogo In-App, Asistente Bot In-App)."""
+    """Menú de bienvenida corto, claro y directo con 3 opciones."""
     await _record_prev_menu(phone, "menu_inicio")
     clean_name = f" {name}" if name else ""
     body = (
         f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?\n\n"
-        "Selecciona una opción para comenzar:\n"
-        "1️⃣ *Hablar con asesor de sucursal* (atención humana)\n"
-        "2️⃣ *Visualizar productos* (catálogo y carrito)\n"
-        "3️⃣ *Hablar con asistente* (asesoría y cotización IA)"
+        "Elige una opción 👇"
     )
     buttons = [
         {"id": "flow_asesor",    "title": "👨‍💼 Asesor sucursal"},
@@ -831,7 +828,7 @@ async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone
         body=body,
         buttons=buttons,
         header="🛠️ Ferretería Castor",
-        footer="Toca una opción para continuar",
+        footer="Toca un botón para continuar",
         internal_key=internal_key,
         phone_number_id=phone_number_id
     )
@@ -845,7 +842,7 @@ async def send_faq_menu(phone: str, internal_key: str, phone_number_id: Optional
     await _record_prev_menu(phone, "menu_inicio")
     body = (
         "❓ *Preguntas Frecuentes* 🦫\n\n"
-        "Selecciona el tema sobre el que deseas consultar información:"
+        "Selecciona el tema que deseas consultar:"
     )
     buttons = [
         {"id": "faq_horarios", "title": "🕒 Horarios y Sucursales"},
@@ -870,7 +867,7 @@ async def send_catalog_in_app(
     sucursal: Optional[str] = "Centro",
     mode: str = "catalog"
 ):
-    """Envía la tarjeta interactiva de apertura del Webview móvil de WhatsApp (?mode=catalog o ?mode=bot)."""
+    """Envía una tarjeta CTA URL limpia y directa para abrir el Webview móvil (?mode=catalog o ?mode=bot)."""
     import os
     clean_p = phone.replace("+", "").replace(" ", "").strip()
     ngrok_url = os.getenv("CATALOG_BASE_URL", "https://usable-thorn-kabob.ngrok-free.dev")
@@ -879,33 +876,17 @@ async def send_catalog_in_app(
     if mode == "bot":
         header_img = "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80"
         body = (
-            "🦫 *ASISTENTE VIRTUAL CASTOR* 🛠️\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "¡Hola! Estoy listo para asesorarte paso a paso:\n\n"
-            "✨ *Capacidades en vivo:*\n"
-            "• 💬 *Diagnóstico personalizado:* Dime tu proyecto o daño y te recomiendo el producto exacto.\n"
-            "• 🎙️ *Notas de voz:* Puedes hablarme o enviarme audios directamente.\n"
-            "• 📸 *Envío de fotos:* Sube imágenes de la pieza, fuga o repuesto que necesitas.\n"
-            "• 🏆 *Top 5 y Comparativas:* Comparamos DeWalt, Makita, Truper, Stanley y Selvalegre.\n"
-            "• 🛒 *Carrito sincronizado:* Agrega productos recomendados al instante.\n\n"
-            "Toca el botón abajo para iniciar el chat 👇"
+            "🦫 *Asistente Castor*\n\n"
+            "Toca abajo para chatear conmigo por texto, audio o foto y ayudarte a elegir lo que necesitas 👇"
         )
-        button_text = "Hablar Asistente 🦫"
+        button_text = "Abrir Asistente 🦫"
     else:
         header_img = "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=800&auto=format&fit=crop&q=80"
         body = (
-            "🛠️ *TIENDA DIGITAL FERRETERÍA CASTOR* 🦫\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "Explora nuestro catálogo e-commerce interactivo en *una sola pantalla* sin saturar tu chat:\n\n"
-            "✨ *Novedades de la Tienda Móvil:*\n"
-            "• 🔍 *Buscador veloz y filtros por marca:* DeWalt, Makita, Stanley, Truper, Selvalegre.\n"
-            "• ⭐ *Calificaciones y reseñas:* Indicadores visuales de estrellas de clientes reales.\n"
-            "• 🏆 *Rankings Top 5 y Top 10:* Los productos más destacados por categoría.\n"
-            "• 🛒 *Carrito en vivo:* Compra rápida con retiro en sucursal o envío a domicilio.\n"
-            "• 🦫 *Burbuja Asistente:* Ayuda y cotización flotante sin perder tus compras.\n\n"
-            "Toca el botón abajo para abrir la tienda 👇"
+            "🛠️ *Tienda Ferretería Castor*\n\n"
+            "Explora productos con precios, calificaciones, marcas y arma tu carrito al instante 👇"
         )
-        button_text = "Abrir Catálogo 🛍️"
+        button_text = "Abrir Tienda 🛍️"
     
     # 1. Intentar enviar botón nativo CTA URL por Meta Cloud API
     sent = await _send_meta_cta_url(
@@ -921,7 +902,7 @@ async def send_catalog_in_app(
         return
         
     # 2. Fallback si no está Meta Cloud API (Texto limpio con link directo)
-    fallback_msg = f"{body}\n\n👉 *Toca aquí para abrir:* {target_url}"
+    fallback_msg = f"{body}\n\n👉 *Toca aquí:* {target_url}"
     await _send(clean_p, fallback_msg, internal_key, phone_number_id=phone_number_id)
 
 async def send_catalog_flow(phone: str, internal_key: str, phone_number_id: Optional[str] = None):
