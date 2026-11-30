@@ -377,14 +377,14 @@ async def receive_incoming_message(
                     extracted_text = btn_obj.get("text", "")
                     interactive_id = btn_obj.get("payload", "") or extracted_text
                 
-                # Mapear botones de plantilla o texto directo como "Ver Catálogo" o "Solicitar Proforma"
+                # Mapear botones de plantilla o texto directo como "Ver Catálogo", "Hablar con Asistente", etc.
                 if not interactive_id and extracted_text:
                     norm_e = extracted_text.lower().strip()
-                    if "catálogo" in norm_e or "catalogo" in norm_e:
+                    if any(w in norm_e for w in ["asistente", "bot", "ia", "hablar con asistente", "asesoria"]):
+                        interactive_id = "flow_asistente"
+                    elif any(w in norm_e for w in ["catálogo", "catalogo", "producto", "tienda", "proforma", "cotiz"]):
                         interactive_id = "flow_catalogo"
-                    elif "proforma" in norm_e or "cotiz" in norm_e:
-                        interactive_id = "flow_catalogo"
-                    elif "asesor" in norm_e or "humano" in norm_e:
+                    elif any(w in norm_e for w in ["asesor", "humano", "persona", "sucursal"]):
                         interactive_id = "flow_asesor"
                     elif "carrito" in norm_e:
                         interactive_id = "cart_view"
@@ -924,7 +924,9 @@ async def receive_incoming_message(
         # C. Detección directa de palabras clave de los flujos principales
         if not interactive_id and sanitized:
             low_s = sanitized.lower().strip()
-            if any(w in low_s for w in ["catalogo", "catálogo", "ver catalogo", "ver catálogo", "productos", "precios"]):
+            if any(w in low_s for w in ["asistente", "bot", "ia", "hablar con asistente", "asesoria", "asesor virtual"]):
+                interactive_id = "flow_asistente"
+            elif any(w in low_s for w in ["catalogo", "catálogo", "ver catalogo", "ver catálogo", "productos", "precios", "tienda"]):
                 interactive_id = "flow_catalogo"
             elif any(w in low_s for w in ["carrito", "mi carrito", "ver carrito", "bolsa"]):
                 interactive_id = "cart_view"
@@ -1011,12 +1013,18 @@ async def receive_incoming_message(
             return {"status": "processed"}
             return {"status": "processed"}
 
-        # ── Flujo: Catálogo Oficial (Opción B: Flujo 100% en WhatsApp sin páginas web)
+        # ── Flujo: Catálogo In-App (Modo Tienda: ?mode=catalog)
         if interactive_id in ["flow_catalogo", "auto_view_vitrina"]:
             await clear_flow_state(redis_client, payload.phone)
-            from app.services import in_chat_cart_service as in_chat_cart
-            await in_chat_cart.send_categories_menu(payload.phone, internal_api_key, phone_number_id=dest_phone_number_id)
-            await save_message(db, conv.id, "outbound", "assistant", "Catálogo nativo enviado")
+            await flows.send_catalog_in_app(payload.phone, internal_api_key, phone_number_id=dest_phone_number_id, mode="catalog")
+            await save_message(db, conv.id, "outbound", "assistant", "Catálogo Webview Modo Tienda enviado")
+            return {"status": "processed"}
+
+        # ── Flujo: Asistente Bot In-App (Modo Bot Exclusivo: ?mode=bot)
+        if interactive_id in ["flow_asistente", "flow_bot", "auto_asistente"]:
+            await clear_flow_state(redis_client, payload.phone)
+            await flows.send_catalog_in_app(payload.phone, internal_api_key, phone_number_id=dest_phone_number_id, mode="bot")
+            await save_message(db, conv.id, "outbound", "assistant", "Asistente Castor Webview Modo Bot enviado")
             return {"status": "processed"}
 
         # ── Catálogo: Top 5 Más Vendidos

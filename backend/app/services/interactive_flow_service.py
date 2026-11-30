@@ -811,18 +811,20 @@ async def _record_prev_menu(phone: str, menu_id: str):
         pass
 
 async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone_number_id: Optional[str] = None):
-    """Menú de bienvenida 100% por flujos y botones interactivos (sin solicitar números)."""
+    """Menú de bienvenida dinámico y corto: 3 opciones claras (Asesor, Catálogo In-App, Asistente Bot In-App)."""
     await _record_prev_menu(phone, "menu_inicio")
-    greeting = f"¡Hola{' ' + name if name else ''}! 👋"
+    clean_name = f" {name}" if name else ""
     body = (
-        f"{greeting} Soy *Castor* 🦫, tu asistente virtual de *Ferretería Castor*.\n\n"
-        "¿En qué te podemos ayudar hoy? Selecciona una opción:"
+        f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?\n\n"
+        "Selecciona una opción para comenzar:\n"
+        "1️⃣ *Hablar con asesor de sucursal* (atención humana)\n"
+        "2️⃣ *Visualizar productos* (catálogo y carrito)\n"
+        "3️⃣ *Hablar con asistente* (asesoría y cotización IA)"
     )
     buttons = [
-        {"id": "flow_catalogo", "title": "🛍️ Catálogo"},
-        {"id": "cart_view",     "title": "🛒 Mi Carrito"},
-        {"id": "flow_faq",      "title": "❓ Preguntas Frecuentes"},
-        {"id": "flow_asesor",   "title": "👨‍💼 Hablar con Asesor"}
+        {"id": "flow_asesor",    "title": "👨‍💼 Hablar con asesor"},
+        {"id": "flow_catalogo",  "title": "🛍️ Ver productos"},
+        {"id": "flow_asistente", "title": "🦫 Hablar con asistente"}
     ]
     await _send_buttons(
         phone=phone,
@@ -861,32 +863,56 @@ async def send_faq_menu(phone: str, internal_key: str, phone_number_id: Optional
         phone_number_id=phone_number_id
     )
 
-async def send_catalog_in_app(phone: str, internal_key: str = "change_me", phone_number_id: Optional[str] = None, sucursal: Optional[str] = "Centro"):
-    """Envía la tarjeta interactiva de apertura de la Tienda Castor In-App (Opción A: 1 solo flujo sin spam de mensajes)."""
+async def send_catalog_in_app(
+    phone: str,
+    internal_key: str = "change_me",
+    phone_number_id: Optional[str] = None,
+    sucursal: Optional[str] = "Centro",
+    mode: str = "catalog"
+):
+    """Envía la tarjeta interactiva de apertura del Webview móvil de WhatsApp (?mode=catalog o ?mode=bot)."""
     import os
     clean_p = phone.replace("+", "").replace(" ", "").strip()
     ngrok_url = os.getenv("CATALOG_BASE_URL", "https://usable-thorn-kabob.ngrok-free.dev")
-    catalog_url = f"{ngrok_url}/catalogo?phone={clean_p}&sucursal={sucursal}&ngrok-skip-browser-warning=1"
+    target_url = f"{ngrok_url}/catalogo?mode={mode}&phone={clean_p}&sucursal={sucursal}&ngrok-skip-browser-warning=1"
     
-    header_img = "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=800&auto=format&fit=crop&q=80"
-    body = (
-        "🛠️ *TIENDA DIGITAL FERRETERÍA CASTOR* 🦫\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "Explora nuestro catálogo e-commerce interactivo en *una sola pantalla* sin saturar tu chat de mensajes:\n\n"
-        "✨ *Todo en un solo lugar:*\n"
-        "• 🔍 *Buscador en tiempo real:* Escribe y filtra al instante.\n"
-        "• 🏷️ *Marcas y Departamentos:* DeWalt, Makita, Stanley, Truper, Selvalegre.\n"
-        "• 🔩 *Tornillería completa:* Más de 10 variedades de fijaciones.\n"
-        "• 🛒 *Carrito en vivo:* Suma, resta (+ / −) y calcula tu IVA sin mensajes repetitivos.\n\n"
-        "Toca el botón abajo para abrir la tienda 👇"
-    )
+    if mode == "bot":
+        header_img = "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80"
+        body = (
+            "🦫 *ASISTENTE VIRTUAL CASTOR* 🛠️\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "¡Hola! Estoy listo para asesorarte paso a paso:\n\n"
+            "✨ *Capacidades en vivo:*\n"
+            "• 💬 *Diagnóstico personalizado:* Dime tu proyecto o daño y te recomiendo el producto exacto.\n"
+            "• 🎙️ *Notas de voz:* Puedes hablarme o enviarme audios directamente.\n"
+            "• 📸 *Envío de fotos:* Sube imágenes de la pieza, fuga o repuesto que necesitas.\n"
+            "• 🏆 *Top 5 y Comparativas:* Comparamos DeWalt, Makita, Truper, Stanley y Selvalegre.\n"
+            "• 🛒 *Carrito sincronizado:* Agrega productos recomendados al instante.\n\n"
+            "Toca el botón abajo para iniciar el chat 👇"
+        )
+        button_text = "Hablar Asistente 🦫"
+    else:
+        header_img = "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=800&auto=format&fit=crop&q=80"
+        body = (
+            "🛠️ *TIENDA DIGITAL FERRETERÍA CASTOR* 🦫\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "Explora nuestro catálogo e-commerce interactivo en *una sola pantalla* sin saturar tu chat:\n\n"
+            "✨ *Novedades de la Tienda Móvil:*\n"
+            "• 🔍 *Buscador veloz y filtros por marca:* DeWalt, Makita, Stanley, Truper, Selvalegre.\n"
+            "• ⭐ *Calificaciones y reseñas:* Indicadores visuales de estrellas de clientes reales.\n"
+            "• 🏆 *Rankings Top 5 y Top 10:* Los productos más destacados por categoría.\n"
+            "• 🛒 *Carrito en vivo:* Compra rápida con retiro en sucursal o envío a domicilio.\n"
+            "• 🦫 *Burbuja Asistente:* Ayuda y cotización flotante sin perder tus compras.\n\n"
+            "Toca el botón abajo para abrir la tienda 👇"
+        )
+        button_text = "Abrir Catálogo 🛍️"
     
     # 1. Intentar enviar botón nativo CTA URL por Meta Cloud API
     sent = await _send_meta_cta_url(
         phone=clean_p,
         body=body,
-        display_text="Abrir Tienda 🛍️",
-        url=catalog_url,
+        display_text=button_text,
+        url=target_url,
         header_image_url=header_img,
         phone_number_id=phone_number_id
     )
@@ -895,7 +921,7 @@ async def send_catalog_in_app(phone: str, internal_key: str = "change_me", phone
         return
         
     # 2. Fallback si no está Meta Cloud API (Texto limpio con link directo)
-    fallback_msg = f"{body}\n\n👉 *Toca aquí para abrir:* {catalog_url}"
+    fallback_msg = f"{body}\n\n👉 *Toca aquí para abrir:* {target_url}"
     await _send(clean_p, fallback_msg, internal_key, phone_number_id=phone_number_id)
 
 async def send_catalog_flow(phone: str, internal_key: str, phone_number_id: Optional[str] = None):
