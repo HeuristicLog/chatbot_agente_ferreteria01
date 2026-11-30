@@ -810,12 +810,12 @@ async def _record_prev_menu(phone: str, menu_id: str):
     except Exception:
         pass
 
-async def _send_meta_carousel(phone: str, body: str, cards: list, phone_number_id: Optional[str] = None, access_token: Optional[str] = None) -> bool:
-    """Envía un Carrusel Interactivo nativo con botones CTA URL de 1 solo toque (abre el Webview directo sin enviar mensajes extra)."""
+async def _send_meta_welcome_template(phone: str, phone_number_id: Optional[str] = None, access_token: Optional[str] = None) -> bool:
+    """Envía la plantilla limpia sin imágenes (3 botones apilados: Asesor, Ver productos URL directo, Hablar con asistente URL directo)."""
     from app.config import settings
     token = access_token or settings.WHATSAPP_ACCESS_TOKEN
     pid = phone_number_id or settings.WHATSAPP_PHONE_NUMBER_ID or "1508804275641424"
-    if not token or not pid or not cards:
+    if not token or not pid:
         return False
     clean_p = phone.replace("+", "").replace(" ", "").strip()
     api_url = f"https://graph.facebook.com/v22.0/{pid}/messages"
@@ -824,92 +824,52 @@ async def _send_meta_carousel(phone: str, body: str, cards: list, phone_number_i
         "messaging_product": "whatsapp",
         "recipient_type": "individual",
         "to": clean_p,
-        "type": "interactive",
-        "interactive": {
-            "type": "carousel",
-            "body": {"text": body[:1024]},
-            "action": {"cards": cards}
+        "type": "template",
+        "template": {
+            "name": "menu_castor_webview_v1",
+            "language": {"code": "es"},
+            "components": [
+                {
+                    "type": "button",
+                    "sub_type": "url",
+                    "index": "1",
+                    "parameters": [{"type": "text", "text": f"{clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"}]
+                },
+                {
+                    "type": "button",
+                    "sub_type": "url",
+                    "index": "2",
+                    "parameters": [{"type": "text", "text": f"{clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"}]
+                }
+            ]
         }
     }
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             r = await client.post(api_url, json=payload, headers=headers)
             if r.status_code in [200, 201]:
-                logger.info(f"Carrusel Meta 1-toque enviado a {clean_p}: {r.status_code}")
+                logger.info(f"Plantilla bienvenida 3 botones directos enviada a {clean_p}: {r.status_code}")
                 return True
             else:
-                logger.warning(f"Error Meta Carrusel {clean_p}: {r.status_code} {r.text}")
+                logger.warning(f"Plantilla menu_castor_webview_v1 no disponible ({r.status_code}): {r.text}")
     except Exception as e:
-        logger.error(f"Excepción enviando Carrusel a Meta: {e}")
+        logger.error(f"Excepción enviando plantilla bienvenida: {e}")
     return False
 
 async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone_number_id: Optional[str] = None):
-    """Menú de bienvenida 1-toque mediante Carrusel Interactivo CTA URL (abre Tienda, Asistente o Asesor sin mensajes intermedios)."""
-    import os
+    """Menú de bienvenida limpio sin imágenes: 3 botones apilados (1-toque directo vía plantilla Meta + fallback interactivo)."""
     await _record_prev_menu(phone, "menu_inicio")
     clean_p = phone.replace("+", "").replace(" ", "").strip()
-    clean_name = f" {name}" if name else ""
-    ngrok_url = os.getenv("CATALOG_BASE_URL", "https://usable-thorn-kabob.ngrok-free.dev")
     
-    body = f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?\nDesliza y toca la opción que necesitas 👇"
-    
-    cards = [
-        {
-            "card_index": 0,
-            "type": "cta_url",
-            "header": {
-                "type": "image",
-                "image": {"link": "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=600&auto=format&fit=crop&q=80"}
-            },
-            "body": {"text": "🛍️ *Visualizar productos*\nPrecios, marcas, Top 5 y carrito."},
-            "action": {
-                "name": "cta_url",
-                "parameters": {
-                    "display_text": "Ver productos 🛍️",
-                    "url": f"{ngrok_url}/catalogo?mode=catalog&phone={clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"
-                }
-            }
-        },
-        {
-            "card_index": 1,
-            "type": "cta_url",
-            "header": {
-                "type": "image",
-                "image": {"link": "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&auto=format&fit=crop&q=80"}
-            },
-            "body": {"text": "🦫 *Hablar con asistente*\nAsesoría por texto, audio o foto."},
-            "action": {
-                "name": "cta_url",
-                "parameters": {
-                    "display_text": "Hablar asistente 🦫",
-                    "url": f"{ngrok_url}/catalogo?mode=bot&phone={clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"
-                }
-            }
-        },
-        {
-            "card_index": 2,
-            "type": "cta_url",
-            "header": {
-                "type": "image",
-                "image": {"link": "https://images.unsplash.com/photo-1586864387967-d02ef85d93e8?w=600&auto=format&fit=crop&q=80"}
-            },
-            "body": {"text": "👨‍💼 *Asesor de sucursal*\nAtención humana directa en WhatsApp."},
-            "action": {
-                "name": "cta_url",
-                "parameters": {
-                    "display_text": "Asesor sucursal 💬",
-                    "url": "https://wa.me/593988921136?text=Hola,%20deseo%20hablar%20con%20un%20asesor%20de%20sucursal"
-                }
-            }
-        }
-    ]
-    
-    sent = await _send_meta_carousel(clean_p, body, cards, phone_number_id=phone_number_id)
+    # 1. Intentar plantilla oficial sin imágenes con 3 botones apilados (2 URL directas + 1 Quick Reply)
+    sent = await _send_meta_welcome_template(clean_p, phone_number_id=phone_number_id)
     if sent:
-        await _save_db_message(clean_p, body)
+        await _save_db_message(clean_p, "Hola, soy Castor 🦫, ¿en qué te puedo ayudar?")
         return
 
-    # Fallback si no está en Meta Cloud API
+    # 2. Fallback limpio sin imágenes (3 botones verticales interactivos)
+    clean_name = f" {name}" if name else ""
+    body = f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?"
     buttons = [
         {"id": "flow_asesor",    "title": "👨‍💼 Asesor sucursal"},
         {"id": "flow_catalogo",  "title": "🛍️ Ver productos"},
@@ -920,7 +880,7 @@ async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone
         body=body,
         buttons=buttons,
         header="🛠️ Ferretería Castor",
-        footer="Toca un botón para continuar",
+        footer="Toca una opción para continuar",
         internal_key=internal_key,
         phone_number_id=phone_number_id
     )
@@ -966,27 +926,19 @@ async def send_catalog_in_app(
     target_url = f"{ngrok_url}/catalogo?mode={mode}&phone={clean_p}&sucursal={sucursal}&ngrok-skip-browser-warning=1"
     
     if mode == "bot":
-        header_img = "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=800&auto=format&fit=crop&q=80"
-        body = (
-            "🦫 *Asistente Castor*\n\n"
-            "Toca abajo para chatear conmigo por texto, audio o foto y ayudarte a elegir lo que necesitas 👇"
-        )
+        body = "🦫 *Asistente Castor*\nToca abajo para abrir el chat 👇"
         button_text = "Abrir Asistente 🦫"
     else:
-        header_img = "https://images.unsplash.com/photo-1504148455328-c376907d081c?w=800&auto=format&fit=crop&q=80"
-        body = (
-            "🛠️ *Tienda Ferretería Castor*\n\n"
-            "Explora productos con precios, calificaciones, marcas y arma tu carrito al instante 👇"
-        )
+        body = "🛠️ *Tienda Ferretería Castor*\nToca abajo para ver los productos 👇"
         button_text = "Abrir Tienda 🛍️"
     
-    # 1. Intentar enviar botón nativo CTA URL por Meta Cloud API
+    # 1. Intentar enviar botón nativo CTA URL por Meta Cloud API (sin imagen)
     sent = await _send_meta_cta_url(
         phone=clean_p,
         body=body,
         display_text=button_text,
         url=target_url,
-        header_image_url=header_img,
+        header_image_url=None,
         phone_number_id=phone_number_id
     )
     if sent:
