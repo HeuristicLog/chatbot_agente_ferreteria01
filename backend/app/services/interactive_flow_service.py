@@ -811,7 +811,7 @@ async def _record_prev_menu(phone: str, menu_id: str):
         pass
 
 async def _send_meta_welcome_template(phone: str, phone_number_id: Optional[str] = None, access_token: Optional[str] = None) -> bool:
-    """Envía la plantilla limpia sin imágenes (3 botones apilados: Asesor, Ver productos URL directo, Hablar con asistente URL directo)."""
+    """Envía la plantilla limpia sin imágenes (3 botones apilados: Asesor, Abrir tienda URL directo, Abrir asistente URL directo)."""
     from app.config import settings
     token = access_token or settings.WHATSAPP_ACCESS_TOKEN
     pid = phone_number_id or settings.WHATSAPP_PHONE_NUMBER_ID or "1508804275641424"
@@ -820,70 +820,92 @@ async def _send_meta_welcome_template(phone: str, phone_number_id: Optional[str]
     clean_p = phone.replace("+", "").replace(" ", "").strip()
     api_url = f"https://graph.facebook.com/v22.0/{pid}/messages"
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-    payload = {
-        "messaging_product": "whatsapp",
-        "recipient_type": "individual",
-        "to": clean_p,
-        "type": "template",
-        "template": {
-            "name": "menu_castor_webview_v1",
-            "language": {"code": "es"},
-            "components": [
-                {
-                    "type": "button",
-                    "sub_type": "url",
-                    "index": "1",
-                    "parameters": [{"type": "text", "text": f"{clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"}]
-                },
-                {
-                    "type": "button",
-                    "sub_type": "url",
-                    "index": "2",
-                    "parameters": [{"type": "text", "text": f"{clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"}]
-                }
-            ]
+    for tpl_name in ("menu_castor_directo_v2", "menu_castor_webview_v1"):
+        payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": clean_p,
+            "type": "template",
+            "template": {
+                "name": tpl_name,
+                "language": {"code": "es"},
+                "components": [
+                    {
+                        "type": "button",
+                        "sub_type": "url",
+                        "index": "1",
+                        "parameters": [{"type": "text", "text": f"{clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"}]
+                    },
+                    {
+                        "type": "button",
+                        "sub_type": "url",
+                        "index": "2",
+                        "parameters": [{"type": "text", "text": f"{clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"}]
+                    }
+                ]
+            }
         }
-    }
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            r = await client.post(api_url, json=payload, headers=headers)
-            if r.status_code in [200, 201]:
-                logger.info(f"Plantilla bienvenida 3 botones directos enviada a {clean_p}: {r.status_code}")
-                return True
-            else:
-                logger.warning(f"Plantilla menu_castor_webview_v1 no disponible ({r.status_code}): {r.text}")
-    except Exception as e:
-        logger.error(f"Excepción enviando plantilla bienvenida: {e}")
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                r = await client.post(api_url, json=payload, headers=headers)
+                if r.status_code in [200, 201]:
+                    logger.info(f"Plantilla bienvenida {tpl_name} enviada a {clean_p}: {r.status_code}")
+                    return True
+                else:
+                    logger.debug(f"Plantilla {tpl_name} aún no aprobada ({r.status_code})")
+        except Exception as e:
+            logger.error(f"Excepción enviando plantilla {tpl_name}: {e}")
     return False
 
 async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone_number_id: Optional[str] = None):
-    """Menú de bienvenida limpio sin imágenes: 3 botones apilados (1-toque directo vía plantilla Meta + fallback interactivo)."""
+    """Menú de bienvenida 1-toque sin imágenes: abre Tienda o Asistente directo en Webview sin enviar mensajes extra."""
+    import os
     await _record_prev_menu(phone, "menu_inicio")
     clean_p = phone.replace("+", "").replace(" ", "").strip()
+    ngrok_url = os.getenv("CATALOG_BASE_URL", "https://usable-thorn-kabob.ngrok-free.dev")
     
-    # 1. Intentar plantilla oficial sin imágenes con 3 botones apilados (2 URL directas + 1 Quick Reply)
+    # 1. Intentar plantilla oficial sin imágenes con 3 botones apilados (Asesor + Abrir tienda URL + Abrir asistente URL)
     sent = await _send_meta_welcome_template(clean_p, phone_number_id=phone_number_id)
     if sent:
         await _save_db_message(clean_p, "Hola, soy Castor 🦫, ¿en qué te puedo ayudar?")
         return
 
-    # 2. Fallback limpio sin imágenes (3 botones verticales interactivos)
+    # 2. Mientras Meta aprueba la plantilla: botones CTA URL directos sin imágenes (1 toque abre directo, sin enviar mensaje)
     clean_name = f" {name}" if name else ""
-    body = f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?"
-    buttons = [
-        {"id": "flow_asesor",    "title": "👨‍💼 Asesor sucursal"},
-        {"id": "flow_catalogo",  "title": "🛍️ Ver productos"},
-        {"id": "flow_asistente", "title": "🦫 Hablar asistente"}
-    ]
-    await _send_buttons(
-        phone=phone,
-        body=body,
-        buttons=buttons,
-        header="🛠️ Ferretería Castor",
-        footer="Toca una opción para continuar",
-        internal_key=internal_key,
+    catalog_url = f"{ngrok_url}/catalogo?mode=catalog&phone={clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"
+    bot_url = f"{ngrok_url}/catalogo?mode=bot&phone={clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"
+
+    sent_shop = await _send_meta_cta_url(
+        phone=clean_p,
+        body=f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?\n\n🛍️ Explora productos, precios y arma tu carrito aquí 👇",
+        display_text="Abrir Tienda 🛍️",
+        url=catalog_url,
+        header_image_url=None,
+        header_text="🛠️ Ferretería Castor",
+        footer="Si prefieres asesor humano, escribe 'asesor'",
         phone_number_id=phone_number_id
     )
+    if sent_shop:
+        await _send_meta_cta_url(
+            phone=clean_p,
+            body="🦫 ¿Necesitas asesoría técnica por texto, audio o foto?",
+            display_text="Abrir Asistente 🦫",
+            url=bot_url,
+            header_image_url=None,
+            footer="Asistente Castor • Ferretería",
+            phone_number_id=phone_number_id
+        )
+        await _save_db_message(clean_p, "Menú directo Abrir Tienda y Abrir Asistente enviado")
+        return
+
+    # 3. Fallback Evolution API
+    fallback_msg = (
+        f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?\n\n"
+        f"🛍️ *Abrir Tienda:* {catalog_url}\n"
+        f"🦫 *Abrir Asistente:* {bot_url}\n"
+        f"👨‍💼 *Asesor de sucursal:* Escribe *asesor*"
+    )
+    await _send(clean_p, fallback_msg, internal_key, phone_number_id=phone_number_id)
 
 async def send_main_menu(phone: str, internal_key: str, phone_number_id: Optional[str] = None):
     """Menú principal interactivo con navegación continua."""
