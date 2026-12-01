@@ -870,42 +870,23 @@ async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone
         await _save_db_message(clean_p, "Hola, soy Castor 🦫, ¿en qué te puedo ayudar?")
         return
 
-    # 2. Mientras Meta aprueba la plantilla: botones CTA URL directos sin imágenes (1 toque abre directo, sin enviar mensaje)
+    # 2. Fallback limpio en 1 sola burbuja con las 3 opciones mientras Meta aprueba menu_castor_directo_v2
     clean_name = f" {name}" if name else ""
-    catalog_url = f"{ngrok_url}/catalogo?mode=catalog&phone={clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"
-    bot_url = f"{ngrok_url}/catalogo?mode=bot&phone={clean_p}&sucursal=Centro&ngrok-skip-browser-warning=1"
-
-    sent_shop = await _send_meta_cta_url(
-        phone=clean_p,
-        body=f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?\n\n🛍️ Explora productos, precios y arma tu carrito aquí 👇",
-        display_text="Abrir Tienda 🛍️",
-        url=catalog_url,
-        header_image_url=None,
-        header_text="🛠️ Ferretería Castor",
-        footer="Si prefieres asesor humano, escribe 'asesor'",
+    body = f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?"
+    buttons = [
+        {"id": "flow_asesor",    "title": "👨‍💼 Asesor sucursal"},
+        {"id": "flow_catalogo",  "title": "🛍️ Abrir tienda"},
+        {"id": "flow_asistente", "title": "🦫 Abrir asistente"}
+    ]
+    await _send_buttons(
+        phone=phone,
+        body=body,
+        buttons=buttons,
+        header="🛠️ Ferretería Castor",
+        footer="Toca una opción para continuar",
+        internal_key=internal_key,
         phone_number_id=phone_number_id
     )
-    if sent_shop:
-        await _send_meta_cta_url(
-            phone=clean_p,
-            body="🦫 ¿Necesitas asesoría técnica por texto, audio o foto?",
-            display_text="Abrir Asistente 🦫",
-            url=bot_url,
-            header_image_url=None,
-            footer="Asistente Castor • Ferretería",
-            phone_number_id=phone_number_id
-        )
-        await _save_db_message(clean_p, "Menú directo Abrir Tienda y Abrir Asistente enviado")
-        return
-
-    # 3. Fallback Evolution API
-    fallback_msg = (
-        f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?\n\n"
-        f"🛍️ *Abrir Tienda:* {catalog_url}\n"
-        f"🦫 *Abrir Asistente:* {bot_url}\n"
-        f"👨‍💼 *Asesor de sucursal:* Escribe *asesor*"
-    )
-    await _send(clean_p, fallback_msg, internal_key, phone_number_id=phone_number_id)
 
 async def send_main_menu(phone: str, internal_key: str, phone_number_id: Optional[str] = None):
     """Menú principal interactivo con navegación continua."""
