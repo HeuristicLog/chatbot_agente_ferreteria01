@@ -8,17 +8,18 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Body, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, desc
 import httpx
 
 from app.db.session import get_db_session
-from app.db.tables import Product, Order, OrderItem, Conversation
+from app.db.tables import Product, Order, OrderItem, Conversation, BusinessContact, AccountLedgerEntry
 from app.dependencies import get_redis
 from app.services.session_service import SessionService
 from app.services.chatwoot_service import ChatwootService
+from app.services import webview_auth_service as wv_auth
 from app.config import settings
 
 logger = logging.getLogger("chatbot-api.api.catalog")
@@ -133,9 +134,11 @@ async def list_products(
     q: Optional[str] = None,
     sucursal: Optional[str] = None,
     top_limit: Optional[int] = None,
+    page: Optional[int] = Query(None, ge=1),
+    limit: Optional[int] = Query(None, ge=1, le=100),
     db: AsyncSession = Depends(get_db_session)
 ):
-    """Lista los productos del catálogo enriquecidos con marcas, estrellas, reseñas y rankings Top 5/Top 10."""
+    """Lista productos enriquecidos con marcas, estrellas, rankings Top 5/10 y paginación real para scroll infinito."""
     try:
         stmt = select(Product).where(Product.is_active == True)
         
@@ -179,11 +182,9 @@ async def list_products(
                 if idx == 1:
                     it["ranking_badge"] = "👑 #1 Más Vendido"
                 elif idx == 2:
-                    it["ranking_badge"] = "⭐ #2 Mejor Valorado"
+                    it["ranking_badge"] = "⭐ #2 Top"
                 elif idx == 3:
-                    it["ranking_badge"] = "🔥 #3 Recomendado"
-                elif idx <= 5:
-                    it["ranking_badge"] = f"Top {idx}"
+                    it["ranking_badge"] = "🔥 #3 Top"
                 elif idx <= 10:
                     it["ranking_badge"] = f"Top {idx}"
                 else:
@@ -192,10 +193,325 @@ async def list_products(
         if top_limit and top_limit > 0:
             data = [p for p in data if p.get("ranking", 99) <= top_limit]
 
-        return {"success": True, "count": len(data), "data": data}
+        # Ordenar priorizando los mejor valorados y con stock
+        data.sort(key=lambda x: (x["ranking"] if x.get("ranking") else 99, -x["score"]))
+        total = len(data)
+
+        if page is not None and limit is not None:
+            start = (page - 1) * limit
+            end = start + limit
+            paged_data = data[start:end]
+            has_more = end < total
+            return {
+                "success": True,
+                "count": len(paged_data),
+                "total": total,
+                "page": page,
+                "limit": limit,
+                "has_more": has_more,
+                "data": paged_data
+            }
+
+        return {"success": True, "count": total, "total": total, "page": 1, "limit": total, "has_more": False, "data": data}
     except Exception as e:
         logger.error(f"Error listing catalog products: {e}")
         return JSONResponse(status_code=500, content={"success": False, "message": "Error al consultar productos"})
+
+
+# ─── Endpoints Seguros por Sesión (Seguimiento y Cartera por Rol) ─────
+
+TIMELINE_STEPS = [
+    {"key": "created",    "label": "Recibido",   "icon": "fa-receipt",     "desc": "Pedido registrado en Ferretería Castor"},
+    {"key": "picking",    "label": "Bodega",     "icon": "fa-box-open",    "desc": "Preparando y empacando tus productos"},
+    {"key": "dispatched", "label": "Despachado", "icon": "fa-dolly",       "desc": "Listo y entregado al transporte"},
+    {"key": "in_route",   "label": "En ruta",    "icon": "fa-truck-fast",  "desc": "En camino hacia tu dirección o sucursal"},
+    {"key": "delivered",  "label": "Entregado",  "icon": "fa-circle-check","desc": "Pedido entregado con éxito"},
+]
+STATUS_TO_STEP = {s["key"]: idx for idx, s in enumerate(TIMELINE_STEPS)}
+
+WHAT_IS_LEFT_MAP = {
+    "created": "Falta preparación en bodega y despacho.",
+    "picking": "Estamos alistando tus productos en bodega.",
+    "dispatched": "Tu pedido ya salió de bodega, pronto inicia ruta.",
+    "in_route": "El repartidor está en camino a tu punto de entrega.",
+    "delivered": "¡Completado! Todos los productos fueron entregados.",
+}
+
+
+async def _get_authenticated_session(request: Request, redis_client: Any, db: AsyncSession) -> Optional[Dict[str, Any]]:
+    """Resuelve la sesión únicamente desde cookie HttpOnly o header seguro (jamás desde phone en query)."""
+    token = request.cookies.get(wv_auth.COOKIE_NAME) or request.headers.get("X-Castor-Session")
+    sess = await wv_auth.resolve_webview_session(redis_client, token)
+    if not sess or not sess.get("phone"):
+        return None
+    profile = await wv_auth.lookup_contact_profile(db, sess["phone"], default_sucursal=sess.get("sucursal", "Centro"))
+    return profile
+
+
+@router.get("/api/me/profile")
+async def get_my_profile(
+    request: Request,
+    db: AsyncSession = Depends(get_db_session),
+    redis_client = Depends(get_redis)
+):
+    """Devuelve perfil y rol (Cliente / Proveedor / Vendedor) sin exponer el teléfono completo."""
+    profile = await _get_authenticated_session(request, redis_client, db)
+    if not profile:
+        return {
+            "success": True,
+            "data": {
+                "authenticated": False,
+                "name": "Visitante",
+                "role": "client",
+                "role_label": "Cliente",
+                "masked_phone": "Sesión invitada",
+                "sucursal": "Centro",
+                "credit_limit": 0.0,
+                "balance_due": 0.0
+            }
+        }
+    return {
+        "success": True,
+        "data": {
+            "authenticated": True,
+            "name": profile["name"],
+            "role": profile["role"],
+            "role_label": profile["role_label"],
+            "company_name": profile.get("company_name"),
+            "masked_phone": profile["masked_phone"],
+            "sucursal": profile["sucursal"],
+            "credit_limit": profile["credit_limit"],
+            "balance_due": profile["balance_due"]
+        }
+    }
+
+
+@router.get("/api/me/orders")
+async def get_my_orders(
+    request: Request,
+    db: AsyncSession = Depends(get_db_session),
+    redis_client = Depends(get_redis)
+):
+    """Devuelve los pedidos del usuario autenticado con línea de tiempo interactiva de estados."""
+    profile = await _get_authenticated_session(request, redis_client, db)
+    if not profile:
+        return JSONResponse(status_code=401, content={"success": False, "message": "Abre desde tu enlace seguro de WhatsApp para ver tus pedidos."})
+
+    phone = profile["phone"]
+    role = profile["role"]
+    suffix = phone[-9:] if len(phone) >= 9 else phone
+
+    results: List[Dict[str, Any]] = []
+
+    # 1. Consultar órdenes reales creadas desde el Webview (tabla orders)
+    if role == "seller":
+        stmt_o = select(Order).order_by(desc(Order.created_at)).limit(15)
+    else:
+        stmt_o = select(Order).where(Order.customer_phone.like(f"%{suffix}")).order_by(desc(Order.created_at)).limit(15)
+
+    res_o = await db.execute(stmt_o)
+    orders_list = res_o.scalars().all()
+
+    for o in orders_list:
+        res_it = await db.execute(select(OrderItem).where(OrderItem.order_id == o.id))
+        o_items = [
+            {"name": it.product_name, "qty": it.quantity, "subtotal": float(it.subtotal)}
+            for it in res_it.scalars().all()
+        ]
+        st = o.status if o.status in STATUS_TO_STEP else "created"
+        step_idx = STATUS_TO_STEP[st]
+        results.append({
+            "id": str(o.id),
+            "order_number": o.order_number,
+            "title": f"Pedido Webview ({len(o_items)} prod.)",
+            "customer_name": o.customer_name,
+            "status": st,
+            "status_label": TIMELINE_STEPS[step_idx]["label"],
+            "step_index": step_idx,
+            "progress_pct": int(((step_idx + 1) / len(TIMELINE_STEPS)) * 100),
+            "what_is_left": WHAT_IS_LEFT_MAP.get(st, ""),
+            "total": float(o.total),
+            "payment_method": o.payment_method,
+            "delivery_type": o.delivery_type,
+            "sucursal": o.sucursal or "Centro",
+            "delivery_address": o.delivery_address or f"Retiro en Sucursal {o.sucursal or 'Centro'}",
+            "created_at": o.created_at.strftime("%d/%m/%Y %H:%M") if o.created_at else "",
+            "items": o_items
+        })
+
+    # 2. Consultar registros de seguimiento / ERP (tabla account_ledger_entries)
+    if role == "seller":
+        stmt_l = select(AccountLedgerEntry).order_by(desc(AccountLedgerEntry.created_at)).limit(15)
+    else:
+        stmt_l = select(AccountLedgerEntry).where(
+            AccountLedgerEntry.contact_phone.like(f"%{suffix}")
+        ).order_by(desc(AccountLedgerEntry.created_at)).limit(15)
+
+    res_l = await db.execute(stmt_l)
+    for le in res_l.scalars().all():
+        st = le.delivery_status if le.delivery_status in STATUS_TO_STEP else "created"
+        step_idx = STATUS_TO_STEP[st]
+        results.append({
+            "id": str(le.id),
+            "order_number": le.reference_number,
+            "title": le.title,
+            "customer_name": profile["name"],
+            "status": st,
+            "status_label": TIMELINE_STEPS[step_idx]["label"],
+            "step_index": step_idx,
+            "progress_pct": int(((step_idx + 1) / len(TIMELINE_STEPS)) * 100),
+            "what_is_left": WHAT_IS_LEFT_MAP.get(st, ""),
+            "total": float(le.total_amount),
+            "payment_method": "Crédito / Factura" if float(le.pending_amount) > 0 else "Pagado",
+            "delivery_type": "delivery" if le.delivery_address else "pickup",
+            "sucursal": le.sucursal or "Centro",
+            "delivery_address": le.delivery_address or f"Sucursal {le.sucursal or 'Centro'}",
+            "created_at": le.created_at.strftime("%d/%m/%Y %H:%M") if le.created_at else "",
+            "items": le.items_summary or []
+        })
+
+    return {
+        "success": True,
+        "role": role,
+        "timeline_steps": TIMELINE_STEPS,
+        "count": len(results),
+        "data": results
+    }
+
+
+@router.get("/api/me/ledger")
+async def get_my_ledger(
+    request: Request,
+    status_filter: Optional[str] = Query("all"),
+    db: AsyncSession = Depends(get_db_session),
+    redis_client = Depends(get_redis)
+):
+    """Devuelve compras/ventas y estado de cartera (pagado, pendiente, entregado) según el rol autenticado."""
+    profile = await _get_authenticated_session(request, redis_client, db)
+    if not profile:
+        return JSONResponse(status_code=401, content={"success": False, "message": "Sesión segura requerida."})
+
+    phone = profile["phone"]
+    role = profile["role"]
+    suffix = phone[-9:] if len(phone) >= 9 else phone
+
+    if role == "seller":
+        stmt = select(AccountLedgerEntry).order_by(desc(AccountLedgerEntry.created_at)).limit(30)
+    else:
+        stmt = select(AccountLedgerEntry).where(
+            AccountLedgerEntry.contact_phone.like(f"%{suffix}")
+        ).order_by(desc(AccountLedgerEntry.created_at)).limit(30)
+
+    res = await db.execute(stmt)
+    entries = res.scalars().all()
+
+    total_amount = 0.0
+    paid_amount = 0.0
+    pending_amount = 0.0
+    delivered_count = 0
+    pending_delivery_count = 0
+
+    items_out: List[Dict[str, Any]] = []
+    for e in entries:
+        t_val = float(e.total_amount or 0)
+        p_val = float(e.paid_amount or 0)
+        pend_val = float(e.pending_amount or 0)
+        total_amount += t_val
+        paid_amount += p_val
+        pending_amount += pend_val
+
+        is_delivered = (e.delivery_status == "delivered")
+        if is_delivered:
+            delivered_count += 1
+        else:
+            pending_delivery_count += 1
+
+        if status_filter == "delivered" and not is_delivered:
+            continue
+        if status_filter == "in_progress" and is_delivered:
+            continue
+        if status_filter == "pending_payment" and pend_val <= 0:
+            continue
+
+        st = e.delivery_status if e.delivery_status in STATUS_TO_STEP else "created"
+        step_idx = STATUS_TO_STEP[st]
+        items_out.append({
+            "id": str(e.id),
+            "reference_number": e.reference_number,
+            "entry_type": e.entry_type,
+            "title": e.title,
+            "total_amount": t_val,
+            "paid_amount": p_val,
+            "pending_amount": pend_val,
+            "delivery_status": st,
+            "delivery_label": TIMELINE_STEPS[step_idx]["label"],
+            "what_is_left": WHAT_IS_LEFT_MAP.get(st, ""),
+            "payment_status": e.payment_status,
+            "due_date": e.due_date,
+            "sucursal": e.sucursal,
+            "items": e.items_summary or [],
+            "created_at": e.created_at.strftime("%d/%m/%Y") if e.created_at else ""
+        })
+
+    # Incluir también pedidos recientes del Webview si es cliente
+    if role == "client":
+        stmt_o = select(Order).where(Order.customer_phone.like(f"%{suffix}")).order_by(desc(Order.created_at)).limit(10)
+        res_o = await db.execute(stmt_o)
+        for o in res_o.scalars().all():
+            t_val = float(o.total or 0)
+            total_amount += t_val
+            paid_amount += t_val
+            is_del = (o.status == "delivered")
+            if is_del:
+                delivered_count += 1
+            else:
+                pending_delivery_count += 1
+            if status_filter == "delivered" and not is_del:
+                continue
+            if status_filter == "in_progress" and is_del:
+                continue
+            if status_filter == "pending_payment":
+                continue
+            st = o.status if o.status in STATUS_TO_STEP else "created"
+            step_idx = STATUS_TO_STEP[st]
+            items_out.append({
+                "id": str(o.id),
+                "reference_number": o.order_number,
+                "entry_type": "purchase",
+                "title": f"Compra Webview ({o.payment_method.capitalize()})",
+                "total_amount": t_val,
+                "paid_amount": t_val,
+                "pending_amount": 0.0,
+                "delivery_status": st,
+                "delivery_label": TIMELINE_STEPS[step_idx]["label"],
+                "what_is_left": WHAT_IS_LEFT_MAP.get(st, ""),
+                "payment_status": "paid",
+                "due_date": None,
+                "sucursal": o.sucursal or "Centro",
+                "items": [],
+                "created_at": o.created_at.strftime("%d/%m/%Y") if o.created_at else ""
+            })
+
+    labels = {
+        "client":   {"section": "Mis Compras y Cartera", "total": "Total Comprado", "paid": "Pagado", "pending": "Por Pagar"},
+        "supplier": {"section": "Mis Ventas y Cobros",   "total": "Total Vendido",  "paid": "Cobrado","pending": "Por Cobrar"},
+        "seller":   {"section": "Ventas y Cartera Sucursal", "total": "Facturado", "paid": "Recaudado", "pending": "Cartera Pend."}
+    }.get(role, {"section": "Historial y Cartera", "total": "Total", "paid": "Pagado", "pending": "Pendiente"})
+
+    return {
+        "success": True,
+        "role": role,
+        "role_label": profile["role_label"],
+        "labels": labels,
+        "summary": {
+            "total_amount": round(total_amount, 2),
+            "paid_amount": round(paid_amount, 2),
+            "pending_amount": round(pending_amount, 2),
+            "delivered_count": delivered_count,
+            "pending_delivery_count": pending_delivery_count
+        },
+        "data": items_out
+    }
 
 @router.get("/api/catalog/products/{product_id}")
 async def get_product(product_id: str, db: AsyncSession = Depends(get_db_session)):
@@ -337,6 +653,7 @@ async def assistant_chat(
 
 @router.post("/api/catalog/orders")
 async def create_order(
+    request: Request,
     order_req: CreateOrderRequest,
     db: AsyncSession = Depends(get_db_session),
     redis_client = Depends(get_redis)
@@ -386,8 +703,14 @@ async def create_order(
         tax = (subtotal * Decimal("0.15")).quantize(Decimal("0.01"))
         total = subtotal + tax
 
-        # 2. Generar número de orden único
-        clean_phone = order_req.customer_phone.replace("+", "").replace(" ", "").strip()
+        # 2. Generar número de orden único (resolviendo teléfono desde sesión segura si aplica)
+        raw_phone = order_req.customer_phone
+        if raw_phone == "session_auth":
+            sess_profile = await _get_authenticated_session(request, redis_client, db)
+            if not sess_profile or not sess_profile.get("phone"):
+                return JSONResponse(status_code=400, content={"success": False, "message": "Ingresa tu número de WhatsApp."})
+            raw_phone = sess_profile["phone"]
+        clean_phone = raw_phone.replace("+", "").replace(" ", "").strip()
         random_suffix = random.randint(1000, 9999)
         order_number = f"CAST-{datetime.utcnow().year}-{random_suffix}"
         
@@ -564,1382 +887,60 @@ async def get_order_status(order_number: str, db: AsyncSession = Depends(get_db_
 
 # ─── Webview HTML Móvil (WhatsApp In-App Browser) ──────────────
 
+def _load_webview_html() -> str:
+    candidates = [
+        os.path.join(os.path.dirname(__file__), "..", "templates", "castor_webview.html"),
+        "/app/app/templates/castor_webview.html",
+        "backend/app/templates/castor_webview.html",
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            with open(p, "r", encoding="utf-8") as f:
+                return f.read()
+    return "<h1>Webview Ferretería Castor no encontrado</h1>"
+
 @router.get("/catalogo", response_class=HTMLResponse)
 async def serve_catalog_webview(
-    phone: Optional[str] = Query(None),
+    request: Request,
+    t: Optional[str] = Query(None, description="Token opaco seguro de sesión"),
+    phone: Optional[str] = Query(None, description="Parámetro legado: se convierte a token seguro y se oculta por redirect"),
     sucursal: Optional[str] = Query("Centro"),
-    mode: Optional[str] = Query("catalog")
+    mode: Optional[str] = Query("catalog"),
+    tab: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db_session),
+    redis_client = Depends(get_redis)
 ):
-    """Servicio de la interfaz interactiva móvil para WhatsApp (Modo Tienda y Modo Bot Exclusivo)."""
-    return HTMLResponse(content=CATALOG_HTML_TEMPLATE)
-
-CATALOG_HTML_TEMPLATE = """<!DOCTYPE html>
-<html lang="es" class="h-full bg-slate-900">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>Ferretería Castor 🦫 • WhatsApp Webview</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <style>
-    /* CSS Containment & Modern Web Guidance */
-    ::-webkit-scrollbar { width: 4px; height: 4px; }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    
-    /* CRITICAL: Native dialog must stay hidden until opened */
-    dialog:not([open]) {
-      display: none !important;
-    }
-    dialog[open] {
-      display: flex;
-      flex-direction: column;
-    }
-    dialog.bottom-sheet[open] {
-      margin: auto auto 0 auto;
-      width: 100%;
-      max-width: 28rem;
-      max-height: 90dvh;
-    }
-    dialog.center-modal[open] {
-      margin: auto;
-      width: calc(100% - 2rem);
-      max-width: 22rem;
-    }
-    dialog:modal {
-      overscroll-behavior: contain;
-    }
-    dialog::backdrop {
-      overflow: hidden;
-      overscroll-behavior: contain;
-      background: rgba(15, 23, 42, 0.65);
-      backdrop-filter: blur(4px);
-    }
-
-    .no-select { user-select: none; -webkit-user-select: none; }
-    .carousel-container {
-      display: flex;
-      overflow-x: auto;
-      scroll-snap-type: x mandatory;
-      -webkit-overflow-scrolling: touch;
-      gap: 0.55rem;
-    }
-    .carousel-item {
-      scroll-snap-align: start;
-      flex: 0 0 162px;
-    }
-    @keyframes pulse-ring {
-      0% { transform: scale(0.95); opacity: 0.8; }
-      50% { transform: scale(1.15); opacity: 0.2; }
-      100% { transform: scale(0.95); opacity: 0.8; }
-    }
-    .pulse-ring {
-      animation: pulse-ring 2s infinite ease-in-out;
-    }
-    @keyframes audio-wave {
-      0%, 100% { height: 6px; }
-      50% { height: 22px; }
-    }
-    .wave-bar {
-      animation: audio-wave 1s infinite ease-in-out;
-    }
-    .wave-bar:nth-child(2) { animation-delay: 0.15s; }
-    .wave-bar:nth-child(3) { animation-delay: 0.3s; }
-    .wave-bar:nth-child(4) { animation-delay: 0.45s; }
-    .wave-bar:nth-child(5) { animation-delay: 0.6s; }
-  </style>
-</head>
-<body class="h-full bg-slate-100 flex justify-center text-slate-800 antialiased selection:bg-teal-500 selection:text-white">
-
-  <!-- Mobile App Frame Container (100% Mobile First) -->
-  <div id="mobile-app-root" class="max-w-md w-full min-h-[100dvh] bg-slate-50 flex flex-col relative shadow-2xl overflow-x-hidden">
-
-    <!-- ══════════════════════════════════════════════════════════
-         ESCENARIO A: MODO TIENDA (CATÁLOGO + BURBUJA ASISTENTE)
-         ══════════════════════════════════════════════════════════ -->
-    <div id="catalog-mode-view" class="flex-1 flex flex-col pb-24">
-      
-      <!-- Header Móvil Fijo -->
-      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-3 shadow-xs">
-        <div class="flex items-center justify-between gap-2">
-          <!-- Logo y Marca Castor -->
-          <div class="flex items-center gap-2.5">
-            <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-teal-700 via-teal-600 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-teal-700/25">
-              <span class="text-xl">🦫</span>
-            </div>
-            <div>
-              <div class="flex items-center gap-1.5">
-                <h1 class="font-black text-slate-900 text-sm tracking-tight leading-tight">Ferretería Castor</h1>
-                <span class="bg-teal-50 text-teal-800 text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-teal-200">Tienda</span>
-              </div>
-              <p class="text-[11px] text-slate-500 flex items-center gap-1">
-                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Stock en tiempo real
-              </p>
-            </div>
-          </div>
-
-          <!-- Acciones de Cabecera: Switch a Bot + Carrito -->
-          <div class="flex items-center gap-2">
-            <button onclick="switchMode('bot')" class="p-2 rounded-xl bg-teal-50 text-teal-700 hover:bg-teal-100 font-semibold text-xs flex items-center gap-1.5 transition active:scale-95 border border-teal-200/80" title="Abrir Asistente Virtual">
-              <span class="text-sm">💬</span>
-              <span class="hidden sm:inline">Asistente</span>
-            </button>
-            <button onclick="openCartDialog()" class="relative p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition active:scale-95">
-              <i class="fa-solid fa-cart-shopping text-base text-teal-800"></i>
-              <span id="cart-badge-catalog" class="hidden absolute -top-1.5 -right-1.5 bg-red-500 text-white font-bold text-[10px] w-5 h-5 rounded-full flex items-center justify-center shadow-md animate-bounce">0</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Barra de Búsqueda Rápida -->
-        <div class="mt-2.5 relative">
-          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-          <input 
-            id="catalog-search-input" 
-            type="text" 
-            placeholder="Buscar taladros, tornillos, tuberías, cemento..." 
-            class="w-full bg-slate-100 border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:bg-white transition"
-            oninput="handleSearch(this.value)"
-          >
-          <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-            <i class="fa-solid fa-circle-xmark text-xs"></i>
-          </button>
-        </div>
-
-        <!-- Selector de Sucursal y Rankings -->
-        <div class="mt-2.5 flex items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-1 bg-slate-100 px-2 py-1 rounded-lg border border-slate-200 text-slate-600 text-[11px] min-w-0">
-            <i class="fa-solid fa-location-dot text-teal-600 shrink-0"></i>
-            <select id="sucursal-select" onchange="changeSucursal(this.value)" class="bg-transparent font-medium text-slate-800 focus:outline-none cursor-pointer truncate max-w-[130px]">
-              <option value="Centro" selected>Suc. Centro</option>
-              <option value="Norte">Suc. Norte</option>
-              <option value="Sur">Suc. Sur</option>
-              <option value="Cumbayá">Suc. Cumbayá</option>
-            </select>
-          </div>
-          <!-- Filtro rápido de Rankings Top 5 / Top 10 -->
-          <div class="flex items-center gap-1 shrink-0">
-            <button onclick="filterTopRank(0)" id="rank-btn-all" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-teal-700 text-white transition whitespace-nowrap shrink-0">Todos</button>
-            <button onclick="filterTopRank(5)" id="rank-btn-top5" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 hover:text-amber-700 transition whitespace-nowrap shrink-0">🏆 Top 5</button>
-            <button onclick="filterTopRank(10)" id="rank-btn-top10" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-orange-50 hover:text-orange-700 transition whitespace-nowrap shrink-0">🔥 Top 10</button>
-          </div>
-        </div>
-
-        <!-- Carrusel de Filtros por Marca y Categoría -->
-        <div class="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 text-xs">
-          <button onclick="selectCategory('Todos')" class="category-pill active px-3 py-1 rounded-lg border font-bold whitespace-nowrap transition bg-teal-700 text-white border-teal-700">
-            Todos
-          </button>
-          <button onclick="selectCategory('Tornillos')" class="category-pill bg-white text-slate-700 px-3 py-1 rounded-lg border border-slate-200 whitespace-nowrap transition font-medium">
-            🔩 Tornillos
-          </button>
-          <button onclick="selectBrand('DeWalt')" class="category-pill bg-amber-50 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">
-            🟡 DeWalt
-          </button>
-          <button onclick="selectBrand('Makita')" class="category-pill bg-sky-50 text-sky-900 border border-sky-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">
-            🔵 Makita
-          </button>
-          <button onclick="selectBrand('Stanley')" class="category-pill bg-yellow-50 text-yellow-900 border border-yellow-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">
-            🟡 Stanley
-          </button>
-          <button onclick="selectBrand('Truper')" class="category-pill bg-orange-50 text-orange-900 border border-orange-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">
-            🔴 Truper
-          </button>
-          <button onclick="selectBrand('Bosch')" class="category-pill bg-blue-50 text-blue-900 border border-blue-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">
-            🔵 Bosch
-          </button>
-          <button onclick="selectBrand('Selvalegre')" class="category-pill bg-emerald-50 text-emerald-900 border border-emerald-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">
-            🟢 Selvalegre
-          </button>
-        </div>
-      </header>
-
-      <!-- Lista de Productos Móvil -->
-      <main class="flex-1 p-3.5 space-y-3">
-        <!-- Banner de Contacto Directo con Asesor Humano -->
-        <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-teal-950 text-white rounded-2xl p-3 shadow-md flex items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-2">
-            <span class="text-xl">👨‍💼</span>
-            <div>
-              <p class="font-bold text-emerald-400">¿Asesoría Humana en Sucursal?</p>
-              <p class="text-[10px] text-slate-300">Habla directo con un asesor técnico</p>
-            </div>
-          </div>
-          <a href="https://wa.me/593988921136?text=Hola,%20solicito%20atenci%C3%B3n%20con%20un%20asesor%20comercial" target="_blank" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-xl text-[11px] transition shrink-0 active:scale-95 shadow">
-            Contactar 💬
-          </a>
-        </div>
-
-        <!-- Contenedor Dinámico de Productos -->
-        <div id="catalog-products-list" class="space-y-2.5">
-          <!-- Skeletons de Carga -->
-          <div class="bg-white p-3 rounded-2xl border border-slate-200 animate-pulse flex gap-3">
-            <div class="w-20 h-20 bg-slate-200 rounded-xl shrink-0"></div>
-            <div class="flex-1 space-y-2">
-              <div class="h-3.5 bg-slate-200 rounded w-3/4"></div>
-              <div class="h-3 bg-slate-200 rounded w-1/2"></div>
-              <div class="h-4 bg-slate-200 rounded w-1/3"></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Estado Vacío -->
-        <div id="catalog-empty-state" class="hidden text-center py-12">
-          <div class="w-14 h-14 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center mx-auto mb-2 text-2xl">
-            <i class="fa-solid fa-box-open"></i>
-          </div>
-          <p class="font-bold text-slate-800 text-sm">No encontramos productos coincidentes</p>
-          <p class="text-xs text-slate-500 mt-0.5">Prueba con otra palabra o selecciona otra categoría.</p>
-        </div>
-      </main>
-
-      <!-- Barra Flotante Inferior de Resumen de Carrito (Modo Tienda) -->
-      <div id="floating-cart-bar" class="hidden fixed bottom-3 left-4 right-4 max-w-md mx-auto z-20">
-        <button onclick="openCartDialog()" class="w-full bg-gradient-to-r from-teal-800 to-emerald-700 text-white rounded-2xl p-3 flex items-center justify-between shadow-xl shadow-teal-900/30 active:scale-[0.98] transition">
-          <div class="flex items-center gap-2.5">
-            <div class="w-7 h-7 rounded-xl bg-white/20 flex items-center justify-center font-bold text-xs">
-              <span id="floating-cart-count">0</span>
-            </div>
-            <span class="font-bold text-xs tracking-wide">Ver Carrito de Compras</span>
-          </div>
-          <div class="flex items-center gap-1 font-black text-sm">
-            <span id="floating-cart-total">$0.00</span>
-            <i class="fa-solid fa-chevron-right text-xs ml-1"></i>
-          </div>
-        </button>
-      </div>
-
-      <!-- Burbuja Flotante del Asistente Castor (Micro-Animación) -->
-      <div id="floating-assistant-bubble" class="fixed bottom-5 right-4 z-30 flex items-center gap-2 transition-all duration-200">
-        <button onclick="openAssistantModal()" class="relative group flex items-center gap-2 pl-3 pr-2.5 py-2 rounded-full bg-gradient-to-tr from-teal-700 to-emerald-600 text-white shadow-xl shadow-teal-900/35 transition active:scale-95 border-2 border-white" title="Pedir Asistencia a Castor">
-          <span class="text-xs font-bold whitespace-nowrap">¿Buscas algo?</span>
-          <span class="text-lg leading-none">🦫</span>
-          <span class="absolute -top-0.5 -right-0.5 w-3 h-3 bg-emerald-400 border-2 border-white rounded-full animate-pulse"></span>
-        </button>
-      </div>
-
-    </div>
-
-    <!-- ══════════════════════════════════════════════════════════
-         ESCENARIO B: MODO BOT EXCLUSIVO (FULLSCREEN CHATBOT)
-         ══════════════════════════════════════════════════════════ -->
-    <div id="bot-mode-view" class="hidden flex-1 flex flex-col h-[100dvh]">
-      
-      <!-- Header del Chat del Bot -->
-      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="relative w-9 h-9 rounded-2xl bg-gradient-to-tr from-teal-700 to-emerald-600 flex items-center justify-center text-white shadow-sm shrink-0">
-            <span class="text-lg">🦫</span>
-            <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></span>
-          </div>
-          <div class="min-w-0">
-            <h2 class="font-black text-slate-900 text-sm leading-tight truncate">Asistente Castor</h2>
-            <p class="text-[11px] text-emerald-600 font-semibold leading-tight truncate">En línea • Asesor ferretero</p>
-          </div>
-        </div>
-
-        <!-- Acciones: Switch a Catálogo + Carrito -->
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="switchMode('catalog')" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 transition active:scale-95 border border-slate-200 whitespace-nowrap" title="Ver Catálogo Completo">
-            <span>🛍️</span>
-            <span>Tienda</span>
-          </button>
-          <button onclick="openCartDialog()" class="relative p-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 transition active:scale-95 border border-teal-200">
-            <i class="fa-solid fa-cart-shopping text-sm"></i>
-            <span id="cart-badge-bot" class="hidden absolute -top-1.5 -right-1.5 bg-red-500 text-white font-bold text-[10px] w-5 h-5 rounded-full flex items-center justify-center shadow-md animate-bounce">0</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- Feed Conversacional Scrollable -->
-      <main id="chat-messages-container" class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-100/60">
-        <!-- Mensaje de Bienvenida Corto y Natural -->
-        <div class="flex items-start gap-2 max-w-[92%]">
-          <div class="w-7 h-7 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-xs text-xs">🦫</div>
-          <div class="space-y-1">
-            <div class="bg-white p-3 rounded-2xl rounded-tl-xs shadow-xs border border-slate-200 text-xs text-slate-800 space-y-1.5 leading-relaxed">
-              <p>¡Hola! Soy <strong>Castor</strong> 🦫. Cuéntame qué quieres reparar o construir y te ayudo a elegir lo mejor.</p>
-              <p class="text-[11px] text-slate-500">Escríbeme, graba un audio 🎙️ o envía una foto 📸.</p>
-            </div>
-            <span class="text-[10px] text-slate-400 pl-1">Ahora</span>
-          </div>
-        </div>
-
-        <!-- Chips de Sugerencia Iniciales -->
-        <div id="initial-chips-container" class="flex flex-wrap gap-1.5 pt-0.5 pl-9">
-          <button onclick="sendQuickQuery('Ver Top 5')" class="px-2.5 py-1 rounded-full bg-white border border-teal-200 text-teal-800 text-[11px] font-bold shadow-xs hover:bg-teal-50 active:scale-95 transition whitespace-nowrap">
-            🏆 Top 5
-          </button>
-          <button onclick="sendQuickQuery('Busco un taladro')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition whitespace-nowrap">
-            🔧 Taladros
-          </button>
-          <button onclick="sendQuickQuery('Comparar marcas')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition whitespace-nowrap">
-            ⚖️ Marcas
-          </button>
-          <button onclick="sendQuickQuery('Horarios y sucursales')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition whitespace-nowrap">
-            🏢 Horarios
-          </button>
-          <button onclick="sendQuickQuery('Formas de pago')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-medium shadow-xs hover:bg-slate-50 active:scale-95 transition whitespace-nowrap">
-            💳 Pagos
-          </button>
-        </div>
-      </main>
-
-      <!-- Previsualización de Imagen Adjunta -->
-      <div id="image-preview-bar" class="hidden px-4 py-2 bg-slate-200/90 border-t border-slate-300 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <img id="image-preview-thumb" src="" alt="Vista previa" class="w-10 h-10 object-cover rounded-lg border border-white shadow">
-          <div class="text-[11px] text-slate-700">
-            <p class="font-bold leading-tight">Foto seleccionada</p>
-            <p class="text-[10px] text-slate-500">Se enviará para diagnóstico técnico</p>
-          </div>
-        </div>
-        <button onclick="clearSelectedImage()" class="p-1 text-slate-500 hover:text-red-500">
-          <i class="fa-solid fa-circle-xmark text-sm"></i>
-        </button>
-      </div>
-
-      <!-- Barra de Grabación de Audio Activa -->
-      <div id="audio-recording-bar" class="hidden px-4 py-3 bg-red-50 border-t border-red-200 flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <span class="w-3 h-3 rounded-full bg-red-600 animate-ping"></span>
-          <span class="font-bold text-xs text-red-700">Grabando audio...</span>
-          <span id="recording-timer" class="font-mono text-xs font-bold text-red-900 bg-red-100 px-2 py-0.5 rounded">0:00</span>
-          <!-- Live Audio Waves -->
-          <div class="flex items-center gap-1 h-5 ml-1">
-            <span class="w-1 bg-red-500 rounded-full wave-bar"></span>
-            <span class="w-1 bg-red-500 rounded-full wave-bar"></span>
-            <span class="w-1 bg-red-500 rounded-full wave-bar"></span>
-            <span class="w-1 bg-red-500 rounded-full wave-bar"></span>
-            <span class="w-1 bg-red-500 rounded-full wave-bar"></span>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <button onclick="cancelAudioRecording()" class="p-2 rounded-xl bg-slate-200 text-slate-700 hover:bg-slate-300 text-xs font-bold transition">
-            Cancelar
-          </button>
-          <button onclick="sendAudioRecording()" class="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1 transition shadow-md shadow-red-600/30">
-            <i class="fa-solid fa-paper-plane text-xs"></i> Enviar
-          </button>
-        </div>
-      </div>
-
-      <!-- Barra Inferior de Entrada Multimodal (Texto / Mic / Cámara) -->
-      <footer id="chat-input-footer" class="bg-white border-t border-slate-200 p-2.5 shadow-lg">
-        <div class="flex items-center gap-2">
-          <!-- Botón Subir Foto / Tomar Cámara -->
-          <label class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer transition active:scale-95 shrink-0 flex items-center justify-center" title="Tomar foto o subir imagen">
-            <i class="fa-solid fa-camera text-base text-teal-700"></i>
-            <input type="file" id="camera-file-input" accept="image/*" class="hidden" onchange="handleImageSelected(event)">
-          </label>
-
-          <!-- Botón Grabar Audio -->
-          <button type="button" onclick="toggleAudioRecording()" id="mic-btn" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition active:scale-95 shrink-0 flex items-center justify-center" title="Grabar nota de voz">
-            <i class="fa-solid fa-microphone text-base text-teal-700"></i>
-          </button>
-
-          <!-- Input de Texto -->
-          <input 
-            type="text" 
-            id="chat-text-input" 
-            placeholder="Pregunta o describe tu proyecto..." 
-            class="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:bg-white transition"
-            onkeydown="if(event.key === 'Enter') submitChatMessage()"
-          >
-
-          <!-- Botón Enviar Mensaje -->
-          <button onclick="submitChatMessage()" id="chat-send-btn" class="p-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white transition active:scale-95 shrink-0 shadow-md shadow-teal-900/20 flex items-center justify-center">
-            <i class="fa-solid fa-paper-plane text-xs"></i>
-          </button>
-        </div>
-      </footer>
-
-    </div>
-
-    <!-- ══════════════════════════════════════════════════════════
-         MODAL / DIALOGS NATIVOS (MODERN WEB GUIDANCE)
-         ══════════════════════════════════════════════════════════ -->
-
-    <!-- DIALOG 1: ASISTENTE FLOTANTE (Abierto desde Modo Catálogo) -->
-    <dialog id="assistant-dialog" class="bottom-sheet h-[84dvh] rounded-t-3xl bg-white p-0 shadow-2xl border border-slate-200">
-      <div class="p-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between rounded-t-3xl shrink-0">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-teal-700 text-white flex items-center justify-center text-sm shadow">🦫</div>
-          <div>
-            <h3 class="font-bold text-slate-900 text-xs">Asistente Castor</h3>
-            <p class="text-[10px] text-emerald-600 font-semibold">En línea • Sin perder tu carrito</p>
-          </div>
-        </div>
-        <button onclick="closeAssistantModal()" class="w-7 h-7 rounded-full bg-slate-200/80 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition">
-          <i class="fa-solid fa-xmark text-xs"></i>
-        </button>
-      </div>
-      <!-- Feed de mensajes del modal -->
-      <div id="modal-chat-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-100/60 text-xs">
-        <div class="bg-white p-3 rounded-2xl rounded-tl-xs border border-slate-200 shadow-xs space-y-1">
-          <p class="text-slate-800">¡Hola! Soy <strong>Castor</strong> 🦫. ¿Qué herramienta o material buscas hoy?</p>
-        </div>
-      </div>
-      <!-- Barra inferior rápida del modal -->
-      <div class="p-2.5 border-t border-slate-200 bg-white flex items-center gap-1.5 shrink-0">
-        <input 
-          type="text" 
-          id="modal-chat-input" 
-          placeholder="Ej: busco un taladro, cemento..." 
-          class="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none"
-          onkeydown="if(event.key === 'Enter') submitModalChatMessage()"
-        >
-        <button onclick="submitModalChatMessage()" class="p-2.5 rounded-xl bg-teal-700 text-white shadow font-bold text-xs active:scale-95">
-          <i class="fa-solid fa-paper-plane"></i>
-        </button>
-      </div>
-    </dialog>
-
-    <!-- DIALOG 2: CARRITO DE COMPRAS Y CHECKOUT ODOO -->
-    <dialog id="cart-dialog" class="bottom-sheet h-[88dvh] rounded-t-3xl bg-white p-0 shadow-2xl border border-slate-200">
-      <!-- Header del Carrito -->
-      <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 rounded-t-3xl shrink-0">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-teal-100 text-teal-800 flex items-center justify-center text-sm font-bold">
-            <i class="fa-solid fa-cart-shopping"></i>
-          </div>
-          <div>
-            <h2 class="font-black text-slate-900 text-sm">Tu Carrito</h2>
-            <p class="text-[11px] text-slate-500" id="cart-drawer-count">0 productos</p>
-          </div>
-        </div>
-        <button onclick="closeCartDialog()" class="w-8 h-8 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition">
-          <i class="fa-solid fa-xmark text-sm"></i>
-        </button>
-      </div>
-
-      <!-- Lista de Productos en el Carrito -->
-      <div id="cart-items-container" class="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-slate-100">
-        <!-- Renderizado dinámicamente -->
-      </div>
-
-      <!-- Formulario de Checkout y Totales (Solo visible cuando hay productos) -->
-      <div id="cart-checkout-section" class="hidden p-4 border-t border-slate-200 bg-slate-50 space-y-2.5 text-xs shrink-0 overflow-y-auto max-h-[55dvh]">
-        <!-- Tipo de Entrega -->
-        <div>
-          <label class="font-bold text-slate-700 block mb-1">Método de Entrega:</label>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="setDelivery('pickup')" id="btn-pickup" class="py-2 px-2 rounded-xl border border-teal-600 bg-teal-50 text-teal-800 font-bold flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-store"></i> Retiro en Local
-            </button>
-            <button type="button" onclick="setDelivery('delivery')" id="btn-delivery" class="py-2 px-2 rounded-xl border border-slate-200 bg-white text-slate-600 font-medium flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-truck-fast"></i> A Domicilio
-            </button>
-          </div>
-        </div>
-
-        <div id="address-field-container" class="hidden space-y-1">
-          <label class="font-bold text-slate-700 block">Dirección de Entrega:</label>
-          <input id="checkout-address" type="text" placeholder="Ej: Av. 10 de Agosto y Colón..." class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
-        </div>
-
-        <!-- Datos del Cliente -->
-        <div class="grid grid-cols-2 gap-2">
-          <div class="space-y-1">
-            <label class="font-bold text-slate-700">Tu Nombre:</label>
-            <input id="checkout-name" type="text" placeholder="Nombre y Apellido" class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
-          </div>
-          <div class="space-y-1">
-            <label class="font-bold text-slate-700">WhatsApp:</label>
-            <input id="checkout-phone" type="tel" placeholder="0984407038" class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
-          </div>
-        </div>
-
-        <!-- Forma de Pago -->
-        <div class="space-y-1">
-          <label class="font-bold text-slate-700">Forma de Pago:</label>
-          <select id="checkout-payment" class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-teal-600 focus:outline-none">
-            <option value="efectivo">💵 Efectivo contra entrega</option>
-            <option value="transferencia">🏦 Transferencia (Pichincha / Guayaquil)</option>
-            <option value="tarjeta">💳 Tarjeta Débito / Crédito (Datafast)</option>
-          </select>
-        </div>
-
-        <!-- Resumen de Costos -->
-        <div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-1 text-xs">
-          <div class="flex justify-between text-slate-500">
-            <span>Subtotal:</span>
-            <span id="cart-summary-subtotal" class="font-semibold">$0.00</span>
-          </div>
-          <div class="flex justify-between text-slate-500">
-            <span>IVA (15%):</span>
-            <span id="cart-summary-tax" class="font-semibold">$0.00</span>
-          </div>
-          <div class="flex justify-between text-sm font-black text-slate-900 pt-1 border-t border-slate-100">
-            <span>Total a Pagar:</span>
-            <span id="cart-summary-total" class="text-teal-800 text-base">$0.00</span>
-          </div>
-        </div>
-
-        <!-- Botón Procesar Orden -->
-        <button id="btn-submit-order" onclick="submitCheckoutOrder()" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-teal-900/20 active:scale-[0.98] transition flex items-center justify-center gap-2 text-xs">
-          <i class="fa-solid fa-check"></i>
-          <span>Confirmar Pedido y Enviar a WhatsApp</span>
-        </button>
-      </div>
-    </dialog>
-
-    <!-- DIALOG 3: PEDIDO EXITOSO CON ODOO -->
-    <dialog id="order-success-dialog" class="center-modal rounded-3xl bg-white p-6 shadow-2xl border border-slate-100 text-center">
-      <div class="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-3 text-3xl shadow-sm">
-        <i class="fa-solid fa-circle-check"></i>
-      </div>
-      <h3 class="text-base font-black text-slate-900">¡Pedido Confirmado con Éxito! 🎉</h3>
-      <p class="text-xs text-slate-500 mt-1">Registramos tu orden en PostgreSQL y Odoo. Te enviamos el comprobante a tu WhatsApp.</p>
-      
-      <div class="my-4 p-3 bg-slate-50 rounded-xl border border-slate-200 text-left text-xs space-y-1.5">
-        <div class="flex justify-between">
-          <span class="text-slate-500">N° de Pedido:</span>
-          <span id="success-order-num" class="font-black text-slate-800">#CAST-2026-0000</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-slate-500">Total:</span>
-          <span id="success-order-amount" class="font-black text-teal-700">$0.00</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-slate-500">Estado:</span>
-          <span class="font-bold text-amber-600">⏳ En preparación (Picking)</span>
-        </div>
-      </div>
-
-      <button onclick="closeSuccessModal()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-md transition active:scale-95 flex items-center justify-center gap-2 text-xs">
-        <i class="fa-brands fa-whatsapp text-sm"></i>
-        <span>Regresar al Chat de WhatsApp</span>
-      </button>
-    </dialog>
-
-  </div>
-
-  <!-- ══════════════════════════════════════════════════════════
-       JAVASCRIPT REACTIVO (SIN DEPENDENCIAS EXTERNAS)
-       ══════════════════════════════════════════════════════════ -->
-  <script>
-    // Variables de Estado Global
-    let allProducts = [];
-    let currentCategory = 'Todos';
-    let currentBrand = 'Todos';
-    let currentSearch = '';
-    let currentSucursal = 'Centro';
-    let currentTopRank = 0; // 0 = todos, 5 = top 5, 10 = top 10
-    let cart = {}; // { prodId: { product, quantity } }
-    let deliveryType = 'pickup';
-    let currentMode = 'catalog'; // 'catalog' vs 'bot'
-    
-    // Multimodal audio state
-    let mediaRecorder = null;
-    let audioChunks = [];
-    let recordingInterval = null;
-    let recordingSeconds = 0;
-    let selectedImageBase64 = null;
-
-    // Inicialización y Parseo de URL
-    document.addEventListener('DOMContentLoaded', () => {
-      const urlParams = new URLSearchParams(window.location.search);
-      const urlMode = urlParams.get('mode');
-      const urlPhone = urlParams.get('phone');
-      const urlSucursal = urlParams.get('sucursal');
-
-      if (urlMode === 'bot') {
-        currentMode = 'bot';
-      }
-      if (urlPhone) {
-        document.getElementById('checkout-phone').value = urlPhone;
-      }
-      if (urlSucursal) {
-        currentSucursal = urlSucursal;
-        document.getElementById('sucursal-select').value = urlSucursal;
-      }
-
-      // Cargar carrito persistente si existe
-      try {
-        const savedCart = localStorage.getItem('castor_cart');
-        if (savedCart) {
-          cart = JSON.parse(savedCart);
-        }
-      } catch (e) {}
-
-      updateModeViews();
-      fetchProducts();
-      updateCartUI();
-    });
-
-    // Cambio de Modo (Tienda vs Bot Exclusivo)
-    function switchMode(mode) {
-      currentMode = mode;
-      updateModeViews();
-    }
-
-    function updateModeViews() {
-      const catalogView = document.getElementById('catalog-mode-view');
-      const botView = document.getElementById('bot-mode-view');
-      if (currentMode === 'bot') {
-        catalogView.classList.add('hidden');
-        botView.classList.remove('hidden');
-      } else {
-        botView.classList.add('hidden');
-        catalogView.classList.remove('hidden');
-      }
-    }
-
-    // Consulta de Productos al Backend Enriquecido
-    async function fetchProducts() {
-      try {
-        const res = await fetch(`/api/catalog/products?sucursal=${encodeURIComponent(currentSucursal)}`);
-        const json = await res.json();
-        if (json.success) {
-          allProducts = json.data;
-          renderCatalogProducts();
-        }
-      } catch (err) {
-        console.error('Error fetching products:', err);
-      }
-    }
-
-    // Renderizado del Listado del Catálogo Móvil
-    function renderCatalogProducts() {
-      const container = document.getElementById('catalog-products-list');
-      const emptyState = document.getElementById('catalog-empty-state');
-
-      const filtered = allProducts.filter(p => {
-        // Filtro Categoría
-        let matchCat = true;
-        if (currentCategory === 'Tornillos') {
-          matchCat = p.name.toLowerCase().includes('tornillo') || p.name.toLowerCase().includes('perno') || p.sku.includes('FIJ');
-        } else if (currentCategory !== 'Todos') {
-          matchCat = p.category.toLowerCase().includes(currentCategory.toLowerCase());
-        }
-
-        // Filtro Marca
-        let matchBrand = true;
-        if (currentBrand !== 'Todos') {
-          matchBrand = p.brand.toLowerCase() === currentBrand.toLowerCase();
-        }
-
-        // Filtro Ranking Top
-        let matchRank = true;
-        if (currentTopRank > 0) {
-          matchRank = (p.ranking || 99) <= currentTopRank;
-        }
-
-        // Filtro Búsqueda
-        let matchSearch = true;
-        if (currentSearch.trim()) {
-          const s = currentSearch.toLowerCase();
-          matchSearch = p.name.toLowerCase().includes(s) || 
-                        p.description.toLowerCase().includes(s) || 
-                        p.brand.toLowerCase().includes(s) ||
-                        p.sku.toLowerCase().includes(s);
-        }
-
-        return matchCat && matchBrand && matchRank && matchSearch;
-      });
-
-      if (filtered.length === 0) {
-        container.innerHTML = '';
-        emptyState.classList.remove('hidden');
-        return;
-      }
-
-      emptyState.classList.add('hidden');
-      container.innerHTML = filtered.map(p => {
-        const inCartQty = cart[p.id] ? cart[p.id].quantity : 0;
-        const sucStock = p.sucursal_stocks ? (p.sucursal_stocks[currentSucursal] || 0) : p.stock;
-        const inStock = sucStock > 0;
-
-        return `
-          <div class="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between gap-3 hover:border-teal-500/40 transition">
-            <!-- Imagen con Fallback y Badge de Ranking -->
-            <div class="w-20 h-20 bg-slate-100 rounded-xl overflow-hidden shrink-0 border border-slate-100 relative flex items-center justify-center">
-              <img src="${p.image_url}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.src='https://images.unsplash.com/photo-1581147036324-c17ac41dfa6c?w=600&auto=format&fit=crop&q=80'">
-              ${p.ranking_badge ? `<span class="absolute top-1 left-1 bg-amber-500/90 text-white font-extrabold text-[8px] px-1 py-0.5 rounded shadow leading-none">${p.ranking_badge}</span>` : ''}
-              ${!inStock ? `<span class="absolute inset-0 bg-slate-900/60 text-[10px] text-white font-bold flex items-center justify-center text-center p-1 leading-tight">Sin stock</span>` : ''}
-            </div>
-
-            <!-- Detalles del Producto -->
-            <div class="flex-1 min-w-0 space-y-0.5">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-[9px] font-black uppercase text-teal-800 bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200/60">${p.brand}</span>
-                <span class="text-[9px] text-slate-400">• ${p.category}</span>
-              </div>
-              <h3 class="font-bold text-slate-900 text-xs leading-tight truncate" title="${p.name}">${p.name}</h3>
-              
-              <!-- Estrellas y Reseñas Clientes -->
-              <div class="flex items-center gap-1 text-[10px] text-amber-500">
-                <span>⭐ ${p.rating}</span>
-                <span class="text-slate-400 font-medium">(${p.reviews_count} reseñas)</span>
-              </div>
-
-              <!-- Precio y Stock de Sucursal -->
-              <div class="flex items-center gap-2 pt-0.5">
-                <span class="font-black text-slate-900 text-sm">$${p.price.toFixed(2)}</span>
-                <span class="text-[10px] px-1.5 py-0.2 rounded ${inStock ? 'bg-emerald-50 text-emerald-700 font-bold' : 'bg-red-50 text-red-600 font-bold'}">
-                  ${inStock ? `${sucStock} disp.` : 'Agotado'}
-                </span>
-              </div>
-            </div>
-
-            <!-- Stepper de Cantidad Táctil Jelou -->
-            <div class="shrink-0 flex items-center bg-slate-100 rounded-xl border border-slate-200 p-1">
-              <button onclick="updateCartItem('${p.id}', -1)" ${inCartQty === 0 ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-white text-slate-700 shadow-xs flex items-center justify-center font-bold text-xs disabled:opacity-30 disabled:cursor-not-allowed active:scale-90 transition">
-                −
-              </button>
-              <span class="w-6 text-center font-bold text-xs text-slate-800 no-select" id="catalog-qty-${p.id}">
-                ${inCartQty}
-              </span>
-              <button onclick="updateCartItem('${p.id}', 1)" ${!inStock ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-teal-700 text-white shadow-xs flex items-center justify-center font-bold text-xs disabled:opacity-30 disabled:cursor-not-allowed active:scale-90 transition hover:bg-teal-800">
-                +
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    // Filtros de Categoría y Marca
-    function selectCategory(cat) {
-      currentCategory = cat;
-      currentBrand = 'Todos';
-      updatePillsUI();
-      renderCatalogProducts();
-    }
-
-    function selectBrand(brand) {
-      currentBrand = brand;
-      currentCategory = 'Todos';
-      updatePillsUI();
-      renderCatalogProducts();
-    }
-
-    function filterTopRank(rank) {
-      currentTopRank = rank;
-      document.getElementById('rank-btn-all').className = rank === 0 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-teal-700 text-white transition whitespace-nowrap shrink-0' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition whitespace-nowrap shrink-0';
-      document.getElementById('rank-btn-top5').className = rank === 5 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-amber-600 text-white transition whitespace-nowrap shrink-0' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-amber-50 transition whitespace-nowrap shrink-0';
-      document.getElementById('rank-btn-top10').className = rank === 10 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-orange-600 text-white transition whitespace-nowrap shrink-0' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-orange-50 transition whitespace-nowrap shrink-0';
-      renderCatalogProducts();
-    }
-
-    function updatePillsUI() {
-      document.querySelectorAll('.category-pill').forEach(btn => {
-        const txt = btn.innerText;
-        if ((currentCategory !== 'Todos' && txt.includes(currentCategory)) || 
-            (currentBrand !== 'Todos' && txt.includes(currentBrand)) || 
-            (currentCategory === 'Todos' && currentBrand === 'Todos' && txt === 'Todos')) {
-          btn.classList.add('bg-teal-700', 'text-white', 'border-teal-700');
-          btn.classList.remove('bg-white', 'text-slate-700', 'text-slate-600');
-        } else {
-          btn.classList.remove('bg-teal-700', 'text-white', 'border-teal-700');
-        }
-      });
-    }
-
-    function handleSearch(val) {
-      currentSearch = val;
-      const clearBtn = document.getElementById('clear-search-btn');
-      if (val.trim()) {
-        clearBtn.classList.remove('hidden');
-      } else {
-        clearBtn.classList.add('hidden');
-      }
-      renderCatalogProducts();
-    }
-
-    function clearSearch() {
-      document.getElementById('catalog-search-input').value = '';
-      handleSearch('');
-    }
-
-    function changeSucursal(val) {
-      currentSucursal = val;
-      renderCatalogProducts();
-    }
-
-    // ──────────────────────────────────────────────────────────
-    // GESTIÓN DEL CARRITO (SINCRONIZADO EN AMBOS MODOS)
-    // ──────────────────────────────────────────────────────────
-
-    function updateCartItem(prodId, delta) {
-      const prod = allProducts.find(p => p.id === prodId);
-      if (!prod) return;
-
-      const currentQty = cart[prodId] ? cart[prodId].quantity : 0;
-      const newQty = currentQty + delta;
-
-      if (newQty <= 0) {
-        delete cart[prodId];
-      } else {
-        cart[prodId] = {
-          product: prod,
-          quantity: newQty
-        };
-      }
-
-      // Guardar en localStorage
-      try {
-        localStorage.setItem('castor_cart', JSON.stringify(cart));
-      } catch (e) {}
-
-      updateCartUI();
-      renderCatalogProducts();
-    }
-
-    function updateCartUI() {
-      let count = 0;
-      let subtotal = 0;
-
-      Object.values(cart).forEach(it => {
-        count += it.quantity;
-        subtotal += it.product.price * it.quantity;
-      });
-
-      const tax = subtotal * 0.15;
-      const total = subtotal + tax;
-
-      // Badges de Cabecera
-      const badgeCatalog = document.getElementById('cart-badge-catalog');
-      const badgeBot = document.getElementById('cart-badge-bot');
-      if (count > 0) {
-        badgeCatalog.innerText = count;
-        badgeCatalog.classList.remove('hidden');
-        badgeBot.innerText = count;
-        badgeBot.classList.remove('hidden');
-      } else {
-        badgeCatalog.classList.add('hidden');
-        badgeBot.classList.add('hidden');
-      }
-
-      // Barra Flotante Inferior en Catálogo + Posición inteligente de Burbuja Asistente
-      const floatingBar = document.getElementById('floating-cart-bar');
-      const floatingBubble = document.getElementById('floating-assistant-bubble');
-      const checkoutSection = document.getElementById('cart-checkout-section');
-      if (count > 0) {
-        floatingBar.classList.remove('hidden');
-        document.getElementById('floating-cart-count').innerText = count;
-        document.getElementById('floating-cart-total').innerText = `$${total.toFixed(2)}`;
-        if (floatingBubble) {
-          floatingBubble.classList.remove('bottom-5');
-          floatingBubble.classList.add('bottom-20');
-        }
-        if (checkoutSection) checkoutSection.classList.remove('hidden');
-      } else {
-        floatingBar.classList.add('hidden');
-        if (floatingBubble) {
-          floatingBubble.classList.remove('bottom-20');
-          floatingBubble.classList.add('bottom-5');
-        }
-        if (checkoutSection) checkoutSection.classList.add('hidden');
-      }
-
-      // Totales del Drawer
-      document.getElementById('cart-drawer-count').innerText = `${count} productos`;
-      document.getElementById('cart-summary-subtotal').innerText = `$${subtotal.toFixed(2)}`;
-      document.getElementById('cart-summary-tax').innerText = `$${tax.toFixed(2)}`;
-      document.getElementById('cart-summary-total').innerText = `$${total.toFixed(2)}`;
-
-      renderCartDrawerItems();
-    }
-
-    function renderCartDrawerItems() {
-      const container = document.getElementById('cart-items-container');
-      const items = Object.values(cart);
-
-      if (items.length === 0) {
-        container.innerHTML = `
-          <div class="text-center py-10">
-            <div class="w-12 h-12 bg-slate-100 text-slate-300 rounded-full flex items-center justify-center mx-auto mb-2 text-xl">
-              <i class="fa-solid fa-cart-shopping"></i>
-            </div>
-            <p class="font-bold text-slate-700 text-xs">Tu carrito está vacío</p>
-            <p class="text-[11px] text-slate-400 mt-0.5">Agrega productos recomendados por Castor o desde el catálogo.</p>
-          </div>
-        `;
-        return;
-      }
-
-      container.innerHTML = items.map(it => `
-        <div class="flex items-center justify-between gap-3 pt-3 first:pt-0">
-          <div class="flex-1 min-w-0">
-            <h4 class="font-bold text-xs text-slate-900 truncate">${it.product.name}</h4>
-            <p class="text-[10px] text-teal-700 font-semibold">$${it.product.price.toFixed(2)} c/u • ${it.product.brand}</p>
-          </div>
-
-          <div class="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200">
-            <button onclick="updateCartItem('${it.product.id}', -1)" class="w-6 h-6 rounded bg-white text-slate-700 flex items-center justify-center text-xs font-bold shadow-xs active:scale-90">
-              −
-            </button>
-            <span class="w-6 text-center font-bold text-xs text-slate-800">${it.quantity}</span>
-            <button onclick="updateCartItem('${it.product.id}', 1)" class="w-6 h-6 rounded bg-teal-700 text-white flex items-center justify-center text-xs font-bold shadow-xs active:scale-90">
-              +
-            </button>
-          </div>
-
-          <span class="font-black text-xs text-slate-900 w-14 text-right">
-            $${(it.product.price * it.quantity).toFixed(2)}
-          </span>
-        </div>
-      `).join('');
-    }
-
-    // Manejo de Diálogos Nativos (<dialog>)
-    function openCartDialog() {
-      const dialog = document.getElementById('cart-dialog');
-      updateCartUI();
-      dialog.showModal();
-    }
-
-    function closeCartDialog() {
-      document.getElementById('cart-dialog').close();
-    }
-
-    function openAssistantModal() {
-      const dialog = document.getElementById('assistant-dialog');
-      dialog.showModal();
-    }
-
-    function closeAssistantModal() {
-      document.getElementById('assistant-dialog').close();
-    }
-
-    function setDelivery(type) {
-      deliveryType = type;
-      const btnPickup = document.getElementById('btn-pickup');
-      const btnDelivery = document.getElementById('btn-delivery');
-      const addressContainer = document.getElementById('address-field-container');
-
-      if (type === 'pickup') {
-        btnPickup.className = 'py-2 px-2 rounded-xl border border-teal-600 bg-teal-50 text-teal-800 font-bold flex items-center justify-center gap-1.5 transition';
-        btnDelivery.className = 'py-2 px-2 rounded-xl border border-slate-200 bg-white text-slate-600 font-medium flex items-center justify-center gap-1.5 transition';
-        addressContainer.classList.add('hidden');
-      } else {
-        btnDelivery.className = 'py-2 px-2 rounded-xl border border-teal-600 bg-teal-50 text-teal-800 font-bold flex items-center justify-center gap-1.5 transition';
-        btnPickup.className = 'py-2 px-2 rounded-xl border border-slate-200 bg-white text-slate-600 font-medium flex items-center justify-center gap-1.5 transition';
-        addressContainer.classList.remove('hidden');
-      }
-    }
-
-    // Checkout y Creación de Orden conectada a PostgreSQL y Odoo
-    async function submitCheckoutOrder() {
-      const items = Object.entries(cart).map(([pid, it]) => ({
-        product_id: pid,
-        quantity: it.quantity
-      }));
-
-      if (items.length === 0) {
-        alert('Por favor agrega al menos un producto al carrito.');
-        return;
-      }
-
-      const name = document.getElementById('checkout-name').value.trim();
-      const phone = document.getElementById('checkout-phone').value.trim();
-      const address = document.getElementById('checkout-address').value.trim();
-      const paymentMethod = document.getElementById('checkout-payment').value;
-
-      if (!name) {
-        alert('Por favor ingresa tu nombre completo.');
-        document.getElementById('checkout-name').focus();
-        return;
-      }
-      if (!phone || phone.length < 8) {
-        alert('Por favor ingresa tu número de WhatsApp válido.');
-        document.getElementById('checkout-phone').focus();
-        return;
-      }
-      if (deliveryType === 'delivery' && !address) {
-        alert('Por favor ingresa la dirección de entrega a domicilio.');
-        document.getElementById('checkout-address').focus();
-        return;
-      }
-
-      const btn = document.getElementById('btn-submit-order');
-      btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Registrando orden en Odoo...';
-
-      try {
-        const payload = {
-          customer_name: name,
-          customer_phone: phone,
-          delivery_type: deliveryType,
-          delivery_address: deliveryType === 'delivery' ? address : null,
-          sucursal: currentSucursal,
-          payment_method: paymentMethod,
-          items: items
-        };
-
-        const res = await fetch('/api/catalog/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
-        const json = await res.json();
-        if (json.success) {
-          document.getElementById('success-order-num').innerText = json.data.order_number;
-          document.getElementById('success-order-amount').innerText = `$${json.data.total.toFixed(2)}`;
-          
-          closeCartDialog();
-          document.getElementById('order-success-dialog').showModal();
-
-          // Limpiar carrito
-          cart = {};
-          try { localStorage.removeItem('castor_cart'); } catch(e) {}
-          updateCartUI();
-        } else {
-          alert('No se pudo procesar la orden: ' + json.message);
-        }
-      } catch (err) {
-        console.error('Error submitting order:', err);
-        alert('Error de conexión al enviar el pedido. Por favor intenta de nuevo.');
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-check"></i> Confirmar Pedido y Enviar a WhatsApp';
-      }
-    }
-
-    function closeSuccessModal() {
-      document.getElementById('order-success-dialog').close();
-      window.location.href = 'https://wa.me/';
-    }
-
-    // ──────────────────────────────────────────────────────────
-    // INTERACCIÓN CHAT ASISTENTE CASTOR (MULTIMODAL Y CARRUSELES)
-    // ──────────────────────────────────────────────────────────
-
-    function sendQuickQuery(text) {
-      const low = (text || '').toLowerCase();
-      if (low.includes('ver tienda') || low.includes('ver catálogo') || low.includes('ver catalogo')) {
-        switchMode('catalog');
-        return;
-      }
-      document.getElementById('chat-text-input').value = text;
-      submitChatMessage();
-    }
-
-    function addFromChat(prodId, btnEl) {
-      updateCartItem(prodId, 1);
-      if (btnEl) {
-        const orig = btnEl.innerHTML;
-        btnEl.innerHTML = '<i class="fa-solid fa-check"></i> Agregado';
-        btnEl.classList.add('bg-emerald-600');
-        setTimeout(() => {
-          btnEl.innerHTML = orig;
-          btnEl.classList.remove('bg-emerald-600');
-        }, 1200);
-      }
-    }
-
-    function buildCompactCarouselHtml(products) {
-      if (!products || products.length === 0) return '';
-      return `
-        <div class="mt-2 pt-2 border-t border-slate-100">
-          <div class="carousel-container no-scrollbar py-0.5">
-            ${products.map(p => `
-              <div class="carousel-item bg-slate-50 border border-slate-200/90 rounded-xl p-2 flex flex-col justify-between shadow-xs">
-                <div class="relative w-full h-16 bg-white rounded-lg overflow-hidden border border-slate-100 mb-1.5 flex items-center justify-center">
-                  <img src="${p.image_url}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.src='https://images.unsplash.com/photo-1504148455328-c376907d081c?w=400&auto=format&fit=crop&q=80'">
-                  ${p.ranking_badge ? `<span class="absolute top-0.5 left-0.5 bg-amber-500/95 text-white font-extrabold text-[8px] px-1 py-0.5 rounded leading-none">${p.ranking_badge}</span>` : ''}
-                </div>
-                <div>
-                  <span class="text-[8px] font-bold text-teal-700 uppercase block leading-none">${p.brand}</span>
-                  <h5 class="font-bold text-slate-900 text-[11px] leading-snug line-clamp-2 mt-0.5" title="${p.name}">${p.name}</h5>
-                  <div class="flex items-center justify-between mt-1">
-                    <span class="font-black text-slate-900 text-xs">$${p.price.toFixed(2)}</span>
-                    <span class="text-[9px] text-amber-500 font-bold">⭐ ${p.rating}</span>
-                  </div>
-                </div>
-                <button onclick="addFromChat('${p.id}', this)" class="mt-1.5 w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-1 rounded-lg text-[10px] active:scale-95 transition flex items-center justify-center gap-1">
-                  <i class="fa-solid fa-plus text-[9px]"></i> Agregar
-                </button>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      `;
-    }
-
-    async function submitChatMessage() {
-      const input = document.getElementById('chat-text-input');
-      const text = input.value.trim();
-      const hasImage = selectedImageBase64 !== null;
-
-      if (!text && !hasImage) return;
-
-      input.value = '';
-
-      // Agregar mensaje del usuario en el chat
-      appendUserMessage(text, selectedImageBase64, null);
-
-      // Limpiar preview de imagen si había
-      const sentImage = selectedImageBase64;
-      clearSelectedImage();
-
-      // Indicador de "Escribiendo..."
-      const typingId = appendBotTypingIndicator();
-
-      try {
-        const payload = {
-          phone: document.getElementById('checkout-phone').value || '',
-          message: text,
-          message_type: sentImage ? 'image' : 'text',
-          image_url: sentImage
-        };
-
-        const res = await fetch('/api/catalog/assistant/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
-        const json = await res.json();
-        removeTypingIndicator(typingId);
-
-        if (json.success) {
-          appendBotResponse(json.data.reply, json.data.products, json.data.chips);
-        } else {
-          appendBotResponse('Lo siento, ocurrió un error temporal. ¿Deseas que te conecte con un asesor humano?', [], ["Hablar con asesor"]);
-        }
-      } catch (err) {
-        console.error('Chat error:', err);
-        removeTypingIndicator(typingId);
-        appendBotResponse('Error de conexión con el Asistente Castor. Por favor intenta de nuevo.', [], []);
-      }
-    }
-
-    function appendUserMessage(text, imageBase64, audioDuration) {
-      const container = document.getElementById('chat-messages-container');
-      const msgDiv = document.createElement('div');
-      msgDiv.className = 'flex items-start justify-end gap-2 max-w-[92%] ml-auto';
-
-      let innerContent = '';
-      if (imageBase64) {
-        innerContent += `<img src="${imageBase64}" class="w-48 h-32 object-cover rounded-xl mb-1.5 border border-white/30">`;
-      }
-      if (audioDuration) {
-        innerContent += `
-          <div class="flex items-center gap-2 py-1">
-            <button class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white"><i class="fa-solid fa-play text-xs"></i></button>
-            <div class="flex-1">
-              <div class="h-1 bg-white/40 rounded-full w-24"></div>
-              <span class="text-[9px] text-teal-100">Nota de voz • ${audioDuration}s</span>
-            </div>
-          </div>
-        `;
-      }
-      if (text) {
-        innerContent += `<p class="leading-relaxed">${escapeHtml(text)}</p>`;
-      }
-
-      msgDiv.innerHTML = `
-        <div class="space-y-1 text-right">
-          <div class="bg-teal-700 text-white p-3 rounded-2xl rounded-tr-xs shadow-xs text-xs inline-block text-left">
-            ${innerContent}
-          </div>
-          <span class="text-[10px] text-slate-400 block pr-1">Tú • Ahora</span>
-        </div>
-      `;
-      container.appendChild(msgDiv);
-      container.scrollTop = container.scrollHeight;
-    }
-
-    function appendBotTypingIndicator() {
-      const container = document.getElementById('chat-messages-container');
-      const typingDiv = document.createElement('div');
-      const id = 'typing-' + Date.now();
-      typingDiv.id = id;
-      typingDiv.className = 'flex items-center gap-2 max-w-[92%]';
-      typingDiv.innerHTML = `
-        <div class="w-7 h-7 rounded-xl bg-teal-700 text-white flex items-center justify-center text-xs">🦫</div>
-        <div class="bg-white px-3 py-2 rounded-2xl rounded-tl-xs border border-slate-200 text-slate-400 text-xs flex items-center gap-1">
-          <span class="w-1.5 h-1.5 rounded-full bg-teal-600 animate-bounce"></span>
-          <span class="w-1.5 h-1.5 rounded-full bg-teal-600 animate-bounce" style="animation-delay: 0.2s"></span>
-          <span class="w-1.5 h-1.5 rounded-full bg-teal-600 animate-bounce" style="animation-delay: 0.4s"></span>
-        </div>
-      `;
-      container.appendChild(typingDiv);
-      container.scrollTop = container.scrollHeight;
-      return id;
-    }
-
-    function removeTypingIndicator(id) {
-      const el = document.getElementById(id);
-      if (el) el.remove();
-    }
-
-    function appendBotResponse(replyText, products, chips) {
-      const container = document.getElementById('chat-messages-container');
-      const botDiv = document.createElement('div');
-      botDiv.className = 'flex items-start gap-2 max-w-[96%]';
-
-      // Parse markdown-like bold text (*text*)
-      const formattedReply = replyText.replace(/\\*([^\\*]+)\\*/g, '<strong>$1</strong>').replace(/\\n/g, '<br>');
-
-      // Carrusel compacto de productos con imágenes pequeñas
-      const carouselHtml = buildCompactCarouselHtml(products);
-
-      // Chips de sugerencia rápida
-      let chipsHtml = '';
-      if (chips && chips.length > 0) {
-        chipsHtml = `
-          <div class="flex flex-wrap gap-1.5 pt-0.5 pl-9">
-            ${chips.map(c => `
-              <button onclick="sendQuickQuery('${escapeHtml(c)}')" class="px-2.5 py-1 rounded-full bg-white border border-teal-200 text-teal-800 text-[11px] font-bold shadow-xs hover:bg-teal-50 active:scale-95 transition whitespace-nowrap">
-                ${c}
-              </button>
-            `).join('')}
-          </div>
-        `;
-      }
-
-      botDiv.innerHTML = `
-        <div class="w-7 h-7 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-xs text-xs">🦫</div>
-        <div class="space-y-1 flex-1 min-w-0">
-          <div class="bg-white p-3 rounded-2xl rounded-tl-xs shadow-xs border border-slate-200 text-xs text-slate-800 leading-relaxed">
-            <div>${formattedReply}</div>
-            ${carouselHtml}
-          </div>
-          <span class="text-[10px] text-slate-400 pl-1">Ahora</span>
-        </div>
-      `;
-
-      container.appendChild(botDiv);
-      if (chipsHtml) {
-        const chipsContainer = document.createElement('div');
-        chipsContainer.innerHTML = chipsHtml;
-        container.appendChild(chipsContainer);
-      }
-      container.scrollTop = container.scrollHeight;
-    }
-
-    // Modal Chat Submission (también con carrusel compacto de productos)
-    async function submitModalChatMessage() {
-      const input = document.getElementById('modal-chat-input');
-      const text = input.value.trim();
-      if (!text) return;
-      input.value = '';
-
-      const container = document.getElementById('modal-chat-messages');
-      const userDiv = document.createElement('div');
-      userDiv.className = 'text-right';
-      userDiv.innerHTML = `<span class="bg-teal-700 text-white px-3 py-2 rounded-2xl rounded-tr-xs text-xs inline-block">${escapeHtml(text)}</span>`;
-      container.appendChild(userDiv);
-
-      try {
-        const res = await fetch('/api/catalog/assistant/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, message_type: 'text' })
-        });
-        const json = await res.json();
-        if (json.success) {
-          const botDiv = document.createElement('div');
-          botDiv.className = 'bg-white p-3 rounded-2xl rounded-tl-xs border border-slate-200 text-xs leading-relaxed';
-          const formatted = json.data.reply.replace(/\\*([^\\*]+)\\*/g, '<strong>$1</strong>').replace(/\\n/g, '<br>');
-          const carouselHtml = buildCompactCarouselHtml(json.data.products);
-          botDiv.innerHTML = `<div>${formatted}</div>${carouselHtml}`;
-          container.appendChild(botDiv);
-        }
-      } catch (e) {
-        console.error(e);
-      }
-      container.scrollTop = container.scrollHeight;
-    }
-
-    // ──────────────────────────────────────────────────────────
-    // MULTIMODAL AUDIO Y CÁMARA
-    // ──────────────────────────────────────────────────────────
-
-    function handleImageSelected(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        selectedImageBase64 = e.target.result;
-        document.getElementById('image-preview-thumb').src = selectedImageBase64;
-        document.getElementById('image-preview-bar').classList.remove('hidden');
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function clearSelectedImage() {
-      selectedImageBase64 = null;
-      document.getElementById('camera-file-input').value = '';
-      document.getElementById('image-preview-bar').classList.add('hidden');
-    }
-
-    async function toggleAudioRecording() {
-      const bar = document.getElementById('audio-recording-bar');
-      if (bar.classList.contains('hidden')) {
-        startAudioRecording();
-      } else {
-        cancelAudioRecording();
-      }
-    }
-
-    function startAudioRecording() {
-      document.getElementById('audio-recording-bar').classList.remove('hidden');
-      recordingSeconds = 0;
-      document.getElementById('recording-timer').innerText = '0:00';
-      recordingInterval = setInterval(() => {
-        recordingSeconds++;
-        const mins = Math.floor(recordingSeconds / 60);
-        const secs = recordingSeconds % 60;
-        document.getElementById('recording-timer').innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-      }, 1000);
-    }
-
-    function cancelAudioRecording() {
-      clearInterval(recordingInterval);
-      document.getElementById('audio-recording-bar').classList.add('hidden');
-    }
-
-    async function sendAudioRecording() {
-      const duration = recordingSeconds || 5;
-      cancelAudioRecording();
-
-      // Render audio bubble
-      appendUserMessage('', null, duration);
-
-      const typingId = appendBotTypingIndicator();
-
-      try {
-        const payload = {
-          phone: document.getElementById('checkout-phone').value || '',
-          message: 'Nota de voz solicitando recomendación técnica de herramientas y materiales',
-          message_type: 'audio',
-          audio_duration: duration
-        };
-
-        const res = await fetch('/api/catalog/assistant/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-
-        const json = await res.json();
-        removeTypingIndicator(typingId);
-
-        if (json.success) {
-          appendBotResponse(json.data.reply, json.data.products, json.data.chips);
-        }
-      } catch (err) {
-        removeTypingIndicator(typingId);
-        console.error(err);
-      }
-    }
-
-    function escapeHtml(str) {
-      if (!str) return '';
-      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-    }
-  </script>
-</body>
-</html>
-"""
+    """Sirve el Webview móvil autenticando con token opaco + cookie HttpOnly (cero teléfono expuesto en URL)."""
+    # 1. Si llega un enlace legado con ?phone=, lo intercambiamos en servidor por token opaco y redirigimos limpio
+    if phone and not t:
+        new_token = await wv_auth.create_webview_token(redis_client, phone=phone, sucursal=sucursal or "Centro", db=db)
+        clean_target = f"/catalogo?mode={mode or 'catalog'}" + (f"&tab={tab}" if tab else "")
+        resp = RedirectResponse(url=clean_target, status_code=302)
+        resp.set_cookie(
+            key=wv_auth.COOKIE_NAME,
+            value=new_token,
+            httponly=True,
+            samesite="lax",
+            max_age=wv_auth.DEFAULT_TTL_SECONDS
+        )
+        return resp
+
+    html_content = _load_webview_html()
+    resp = HTMLResponse(content=html_content)
+
+    # 2. Si llega token opaco ?t=, validarlo en Redis y fijar cookie HttpOnly segura
+    if t:
+        sess = await wv_auth.resolve_webview_session(redis_client, t)
+        if sess:
+            resp.set_cookie(
+                key=wv_auth.COOKIE_NAME,
+                value=t,
+                httponly=True,
+                samesite="lax",
+                max_age=wv_auth.DEFAULT_TTL_SECONDS
+            )
+
+    return resp
 
 EVOLUTION_CANDIDATE_URLS = [
     "http://evolution-api:8080",

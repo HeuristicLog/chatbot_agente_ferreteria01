@@ -248,6 +248,46 @@ class OrderItem(Base):
     subtotal = Column(Numeric(10, 2), nullable=False)
 
 
+class BusinessContact(Base):
+    """Contacto comercial unificado (Cliente, Proveedor o Vendedor) para validación de rol y cartera."""
+    __tablename__ = "business_contacts"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    phone = Column(String(50), nullable=False, unique=True, index=True)
+    name = Column(String(150), nullable=False)
+    role = Column(String(30), nullable=False, default="client", index=True)  # client, supplier, seller
+    company_name = Column(String(150), nullable=True)
+    tax_id = Column(String(30), nullable=True)
+    sucursal = Column(String(100), nullable=False, default="Centro")
+    credit_limit = Column(Numeric(10, 2), nullable=False, default=0.0)
+    balance_due = Column(Numeric(10, 2), nullable=False, default=0.0)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class AccountLedgerEntry(Base):
+    """Movimientos de compras, ventas y cartera vinculados al rol (listo para sincronización Odoo)."""
+    __tablename__ = "account_ledger_entries"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    contact_phone = Column(String(50), nullable=False, index=True)
+    role = Column(String(30), nullable=False, default="client")  # client, supplier, seller
+    reference_number = Column(String(60), nullable=False, unique=True, index=True)  # ej: FAC-2026-1042 o OC-2026-309
+    entry_type = Column(String(30), nullable=False, default="purchase")  # purchase (cliente), sale (proveedor)
+    title = Column(String(200), nullable=False)
+    items_summary = Column(JSONB, nullable=False, default=list)
+    total_amount = Column(Numeric(10, 2), nullable=False, default=0.0)
+    paid_amount = Column(Numeric(10, 2), nullable=False, default=0.0)
+    pending_amount = Column(Numeric(10, 2), nullable=False, default=0.0)
+    delivery_status = Column(String(40), nullable=False, default="created")  # created, picking, dispatched, in_route, delivered
+    payment_status = Column(String(30), nullable=False, default="pending")  # paid, partial, pending
+    sucursal = Column(String(100), nullable=False, default="Centro")
+    delivery_address = Column(Text, nullable=True)
+    due_date = Column(String(30), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # CONCESIONARIO DE AUTOS ECUADOR — MODELOS DE VEHÍCULOS Y SEGUIMIENTO DE LEADS
 # ═══════════════════════════════════════════════════════════════════════════════

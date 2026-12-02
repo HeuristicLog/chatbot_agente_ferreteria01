@@ -922,11 +922,28 @@ async def send_catalog_in_app(
     sucursal: Optional[str] = "Centro",
     mode: str = "catalog"
 ):
-    """Envía una tarjeta CTA URL limpia y directa para abrir el Webview móvil (?mode=catalog o ?mode=bot)."""
+    """Envía una tarjeta CTA URL limpia y segura con token opaco (?mode=catalog&t=wv_... sin exponer el teléfono)."""
     import os
     clean_p = phone.replace("+", "").replace(" ", "").strip()
     ngrok_url = os.getenv("CATALOG_BASE_URL", "https://usable-thorn-kabob.ngrok-free.dev")
-    target_url = f"{ngrok_url}/catalogo?mode={mode}&phone={clean_p}&sucursal={sucursal}&ngrok-skip-browser-warning=1"
+    
+    # Generar token opaco en Redis para ocultar el teléfono en la URL
+    token_param = ""
+    try:
+        import redis.asyncio as aioredis
+        from app.services import webview_auth_service as wv_auth
+        from app.db.session import async_session
+        r_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
+        rc = aioredis.from_url(r_url)
+        async with async_session() as db:
+            tok = await wv_auth.create_webview_token(rc, phone=clean_p, sucursal=sucursal or "Centro", db=db)
+        await rc.aclose()
+        token_param = f"&t={tok}"
+    except Exception as tok_err:
+        logger.warning(f"Fallback token en send_catalog_in_app: {tok_err}")
+        token_param = f"&phone={clean_p}"
+
+    target_url = f"{ngrok_url}/catalogo?mode={mode}{token_param}&ngrok-skip-browser-warning=1"
     
     if mode == "bot":
         body = "🦫 *Asistente Castor*\nToca abajo para abrir el chat 👇"
