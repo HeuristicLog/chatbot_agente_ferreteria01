@@ -238,14 +238,50 @@ WHAT_IS_LEFT_MAP = {
 }
 
 
+def _get_client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _is_https_request(request: Request) -> bool:
+    return request.url.scheme == "https" or request.headers.get("x-forwarded-proto", "").lower() == "https"
+
+
+def _apply_security_headers(resp: Any) -> Any:
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Permissions-Policy"] = "geolocation=(), payment=()"
+    return resp
+
+
 async def _get_authenticated_session(request: Request, redis_client: Any, db: AsyncSession) -> Optional[Dict[str, Any]]:
-    """Resuelve la sesión únicamente desde cookie HttpOnly o header seguro (jamás desde phone en query)."""
+    """Resuelve sesión cifrada con Fernet + verifica Device Binding (User-Agent) + Rate Limiting."""
+    allowed = await wv_auth.check_rate_limit(redis_client, _get_client_ip(request))
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Demasiadas solicitudes. Intenta en un minuto.")
+
     token = request.cookies.get(wv_auth.COOKIE_NAME) or request.headers.get("X-Castor-Session")
-    sess = await wv_auth.resolve_webview_session(redis_client, token)
+    ua = request.headers.get("user-agent")
+    sess = await wv_auth.resolve_webview_session(redis_client, token, user_agent=ua)
     if not sess or not sess.get("phone"):
         return None
     profile = await wv_auth.lookup_contact_profile(db, sess["phone"], default_sucursal=sess.get("sucursal", "Centro"))
     return profile
+
+
+@router.post("/api/me/logout")
+async def logout_webview_session(request: Request, redis_client = Depends(get_redis)):
+    """Revoca inmediatamente la sesión cifrada en Redis y elimina la cookie HttpOnly."""
+    token = request.cookies.get(wv_auth.COOKIE_NAME)
+    if token:
+        await wv_auth.revoke_webview_session(redis_client, token)
+    resp = JSONResponse({"success": True, "message": "Sesión cerrada con seguridad."})
+    resp.delete_cookie(key=wv_auth.COOKIE_NAME)
+    return _apply_security_headers(resp)
 
 
 @router.get("/api/me/profile")
@@ -902,45 +938,53 @@ def _load_webview_html() -> str:
 @router.get("/catalogo", response_class=HTMLResponse)
 async def serve_catalog_webview(
     request: Request,
-    t: Optional[str] = Query(None, description="Token opaco seguro de sesión"),
-    phone: Optional[str] = Query(None, description="Parámetro legado: se convierte a token seguro y se oculta por redirect"),
+    t: Optional[str] = Query(None, description="Token opaco seguro de sesión (un solo uso)"),
+    phone: Optional[str] = Query(None, description="Parámetro legado: se cifra en Redis y se oculta por redirect"),
     sucursal: Optional[str] = Query("Centro"),
     mode: Optional[str] = Query("catalog"),
     tab: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db_session),
     redis_client = Depends(get_redis)
 ):
-    """Sirve el Webview móvil autenticando con token opaco + cookie HttpOnly (cero teléfono expuesto en URL)."""
-    # 1. Si llega un enlace legado con ?phone=, lo intercambiamos en servidor por token opaco y redirigimos limpio
+    """Sirve el Webview móvil con cifrado Fernet en Redis, Device Binding, Cookie HttpOnly/Secure y headers anti-fuga."""
+    ua = request.headers.get("user-agent")
+    is_https = _is_https_request(request)
+    clean_target = f"/catalogo?mode={mode or 'catalog'}" + (f"&tab={tab}" if tab else "")
+
+    # 1. Enlace legado con ?phone= -> cifrar sesión en Redis vinculada al dispositivo + 302 limpio
     if phone and not t:
-        new_token = await wv_auth.create_webview_token(redis_client, phone=phone, sucursal=sucursal or "Centro", db=db)
-        clean_target = f"/catalogo?mode={mode or 'catalog'}" + (f"&tab={tab}" if tab else "")
+        new_token = await wv_auth.create_webview_token(
+            redis_client, phone=phone, sucursal=sucursal or "Centro", db=db, user_agent=ua, one_time=False
+        )
         resp = RedirectResponse(url=clean_target, status_code=302)
         resp.set_cookie(
             key=wv_auth.COOKIE_NAME,
             value=new_token,
             httponly=True,
+            secure=is_https,
             samesite="lax",
             max_age=wv_auth.DEFAULT_TTL_SECONDS
         )
-        return resp
+        return _apply_security_headers(resp)
 
-    html_content = _load_webview_html()
-    resp = HTMLResponse(content=html_content)
-
-    # 2. Si llega token opaco ?t=, validarlo en Redis y fijar cookie HttpOnly segura
+    # 2. Token opaco ?t= -> rotar a una nueva cookie vinculada al navegador (invalida el token de URL) + 302 limpio
     if t:
-        sess = await wv_auth.resolve_webview_session(redis_client, t)
-        if sess:
+        rotated_token = await wv_auth.exchange_url_token_for_session(redis_client, t, user_agent=ua)
+        if rotated_token:
+            resp = RedirectResponse(url=clean_target, status_code=302)
             resp.set_cookie(
                 key=wv_auth.COOKIE_NAME,
-                value=t,
+                value=rotated_token,
                 httponly=True,
+                secure=is_https,
                 samesite="lax",
                 max_age=wv_auth.DEFAULT_TTL_SECONDS
             )
+            return _apply_security_headers(resp)
 
-    return resp
+    html_content = _load_webview_html()
+    resp = HTMLResponse(content=html_content)
+    return _apply_security_headers(resp)
 
 EVOLUTION_CANDIDATE_URLS = [
     "http://evolution-api:8080",

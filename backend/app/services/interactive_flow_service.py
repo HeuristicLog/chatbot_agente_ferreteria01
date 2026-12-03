@@ -936,7 +936,7 @@ async def send_catalog_in_app(
         r_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
         rc = aioredis.from_url(r_url)
         async with async_session() as db:
-            tok = await wv_auth.create_webview_token(rc, phone=clean_p, sucursal=sucursal or "Centro", db=db)
+            tok = await wv_auth.create_webview_token(rc, phone=clean_p, sucursal=sucursal or "Centro", db=db, one_time=True)
         await rc.aclose()
         token_param = f"&t={tok}"
     except Exception as tok_err:
