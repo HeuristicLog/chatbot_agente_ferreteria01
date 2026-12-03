@@ -924,7 +924,11 @@ async def receive_incoming_message(
         # C. Detección directa de palabras clave de los flujos principales
         if not interactive_id and sanitized:
             low_s = sanitized.lower().strip()
-            if any(w in low_s for w in ["asistente", "bot", "ia", "hablar con asistente", "asesoria", "asesor virtual"]):
+            if any(w in low_s for w in ["seguimiento", "rastrear", "mi pedido", "estado pedido", "entregas"]):
+                interactive_id = "flow_seguimiento"
+            elif any(w in low_s for w in ["cartera", "mis compras", "mis ventas", "saldo", "facturas"]):
+                interactive_id = "flow_cartera"
+            elif any(w in low_s for w in ["asistente", "bot", "ia", "hablar con asistente", "asesoria", "asesor virtual"]):
                 interactive_id = "flow_asistente"
             elif any(w in low_s for w in ["catalogo", "catálogo", "ver catalogo", "ver catálogo", "productos", "precios", "tienda"]):
                 interactive_id = "flow_catalogo"
@@ -1025,6 +1029,20 @@ async def receive_incoming_message(
             await clear_flow_state(redis_client, payload.phone)
             await flows.send_catalog_in_app(payload.phone, internal_api_key, phone_number_id=dest_phone_number_id, mode="bot")
             await save_message(db, conv.id, "outbound", "assistant", "Asistente Castor Webview Modo Bot enviado")
+            return {"status": "processed"}
+
+        # ── Flujo: Seguimiento de Pedido / Entregas (?mode=tracking, fuera de tienda)
+        if interactive_id in ["flow_seguimiento", "flow_pedido"]:
+            await clear_flow_state(redis_client, payload.phone)
+            await flows.send_catalog_in_app(payload.phone, internal_api_key, phone_number_id=dest_phone_number_id, mode="tracking")
+            await save_message(db, conv.id, "outbound", "assistant", "Seguimiento de pedido enviado")
+            return {"status": "processed"}
+
+        # ── Flujo: Compras / Ventas y Cartera (?mode=ledger, fuera de tienda, por rol)
+        if interactive_id in ["flow_cartera", "flow_compras", "flow_ventas"]:
+            await clear_flow_state(redis_client, payload.phone)
+            await flows.send_catalog_in_app(payload.phone, internal_api_key, phone_number_id=dest_phone_number_id, mode="ledger")
+            await save_message(db, conv.id, "outbound", "assistant", "Cartera y movimientos enviado")
             return {"status": "processed"}
 
         # ── Catálogo: Top 5 Más Vendidos

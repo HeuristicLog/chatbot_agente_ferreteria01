@@ -9,9 +9,7 @@
   <style>
     :root {
       --castor-orange: #ea580c;
-      --castor-orange-dark: #c2410c;
       --castor-cream: #fffbf5;
-      --castor-peach: #ffedd5;
       --castor-ink: #1c1917;
     }
 
@@ -26,13 +24,8 @@
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
     /* Modern Web Guidance: Native Dialog Scroll Containment */
-    dialog:not([open]) {
-      display: none !important;
-    }
-    dialog[open] {
-      display: flex;
-      flex-direction: column;
-    }
+    dialog:not([open]) { display: none !important; }
+    dialog[open] { display: flex; flex-direction: column; }
     dialog.bottom-sheet[open] {
       margin: auto auto 0 auto;
       width: 100%;
@@ -44,9 +37,7 @@
       width: calc(100% - 2rem);
       max-width: 22rem;
     }
-    dialog:modal {
-      overscroll-behavior: contain;
-    }
+    dialog:modal { overscroll-behavior: contain; }
     dialog::backdrop {
       overflow: hidden;
       overscroll-behavior: contain;
@@ -82,44 +73,35 @@
       from { opacity: 0; transform: translateY(8px); }
       to { opacity: 1; transform: translateY(0); }
     }
-    .animate-card {
-      animation: fadeSlideUp 0.25s ease-out both;
-    }
+    .animate-card { animation: fadeSlideUp 0.22s ease-out both; }
   </style>
 </head>
 <body class="h-full flex justify-center antialiased selection:bg-orange-500 selection:text-white">
 
-  <!-- Contenedor Móvil 100% Responsive -->
   <div id="mobile-app-root" class="max-w-md w-full min-h-[100dvh] bg-[#FFFBF5] flex flex-col relative shadow-2xl overflow-x-hidden">
 
     <!-- ══════════════════════════════════════════════════════════
-         ESCENARIO A: APP PRINCIPAL (3 PESTAÑAS: TIENDA / SEGUIMIENTO / CARTERA)
+         VISTA 1: MODO TIENDA (?mode=catalog) — SOLO PRODUCTOS + CARRITO
          ══════════════════════════════════════════════════════════ -->
-    <div id="catalog-mode-view" class="flex-1 flex flex-col pb-24">
-
-      <!-- Header Fijo Superior (Tema Naranja + Crema) -->
-      <header class="sticky top-0 z-20 bg-[#FFFBF5]/95 backdrop-blur-md border-b border-orange-200/70 px-3.5 py-2.5 shadow-xs">
+    <div id="catalog-mode-view" class="hidden flex-1 flex flex-col pb-24">
+      <header class="sticky top-0 z-20 bg-[#FFFBF5]/95 backdrop-blur-md border-b border-orange-200/70 px-3.5 py-2.5 shadow-xs space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-orange-600 via-orange-500 to-amber-500 flex items-center justify-center text-white shadow-md shadow-orange-600/25 shrink-0">
-              <span class="text-xl">🦫</span>
+            <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center text-white shadow-sm shrink-0">
+              <span class="text-lg">🦫</span>
             </div>
             <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <h1 class="font-black text-stone-900 text-sm tracking-tight leading-tight truncate">Ferretería Castor</h1>
-                <span id="user-role-badge" class="bg-orange-100 text-orange-800 text-[10px] font-bold px-1.5 py-0.5 rounded-md border border-orange-200 whitespace-nowrap shrink-0">Cliente</span>
-              </div>
-              <p id="user-subtitle" class="text-[11px] text-stone-500 flex items-center gap-1 truncate">
+              <h1 class="font-black text-stone-900 text-sm tracking-tight leading-tight truncate">Ferretería Castor</h1>
+              <p class="text-[11px] text-stone-500 flex items-center gap-1 truncate">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-                <span class="truncate">Sesión segura activa</span>
+                <span>Tienda • Stock en vivo</span>
               </p>
             </div>
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
-            <button onclick="switchMode('bot')" class="px-2.5 py-2 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold text-xs flex items-center gap-1 transition active:scale-95 border border-orange-200 whitespace-nowrap" title="Abrir Asistente Castor">
-              <span>💬</span>
-              <span>Bot</span>
+            <button onclick="switchMode('bot')" class="px-2.5 py-2 rounded-xl bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold text-xs flex items-center gap-1 transition active:scale-95 border border-orange-200 whitespace-nowrap">
+              <span>💬</span><span>Bot</span>
             </button>
             <button onclick="openCartDialog()" class="relative p-2.5 rounded-xl bg-white hover:bg-orange-50 text-orange-700 transition active:scale-95 border border-orange-200/80 shadow-xs">
               <i class="fa-solid fa-cart-shopping text-sm"></i>
@@ -128,84 +110,61 @@
           </div>
         </div>
 
-        <!-- Filtros exclusivos de la Pestaña TIENDA -->
-        <div id="store-header-controls" class="mt-2.5 space-y-2">
-          <!-- Buscador -->
-          <div class="relative">
-            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-xs"></i>
-            <input
-              id="catalog-search-input"
-              type="text"
-              placeholder="Buscar taladros, cemento, tornillos, tuberías..."
-              class="w-full bg-white border border-orange-200/80 rounded-xl pl-9 pr-8 py-2 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-orange-500 transition shadow-2xs"
-              oninput="handleSearchDebounced(this.value)"
-            >
-            <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-orange-600">
-              <i class="fa-solid fa-circle-xmark text-xs"></i>
-            </button>
-          </div>
+        <!-- Buscador -->
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 text-xs"></i>
+          <input
+            id="catalog-search-input"
+            type="text"
+            placeholder="Buscar taladros, cemento, tornillos..."
+            class="w-full bg-white border border-orange-200/80 rounded-xl pl-9 pr-8 py-2 text-xs text-stone-800 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-orange-500 transition shadow-2xs"
+            oninput="handleSearchDebounced(this.value)"
+          >
+          <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-orange-600">
+            <i class="fa-solid fa-circle-xmark text-xs"></i>
+          </button>
+        </div>
 
-          <!-- Sucursal + Top 5 / Top 10 -->
-          <div class="flex items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-orange-200/80 text-stone-600 text-[11px] min-w-0">
-              <i class="fa-solid fa-location-dot text-orange-600 shrink-0"></i>
-              <select id="sucursal-select" onchange="changeSucursal(this.value)" class="bg-transparent font-semibold text-stone-800 focus:outline-none cursor-pointer truncate max-w-[125px]">
-                <option value="Centro" selected>Suc. Centro</option>
-                <option value="Norte">Suc. Norte</option>
-                <option value="Sur">Suc. Sur</option>
-                <option value="Cumbayá">Suc. Cumbayá</option>
-              </select>
-            </div>
-
-            <div class="flex items-center gap-1 shrink-0">
-              <button onclick="filterTopRank(0)" id="rank-btn-all" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-orange-600 text-white transition whitespace-nowrap shrink-0">Todos</button>
-              <button onclick="filterTopRank(5)" id="rank-btn-top5" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 hover:bg-orange-50 transition whitespace-nowrap shrink-0">🏆 Top 5</button>
-              <button onclick="filterTopRank(10)" id="rank-btn-top10" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 hover:bg-orange-50 transition whitespace-nowrap shrink-0">🔥 Top 10</button>
-            </div>
+        <!-- Sucursal + Top 5 / Top 10 -->
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-orange-200/80 text-stone-600 text-[11px] min-w-0">
+            <i class="fa-solid fa-location-dot text-orange-600 shrink-0"></i>
+            <select id="sucursal-select" onchange="changeSucursal(this.value)" class="bg-transparent font-semibold text-stone-800 focus:outline-none cursor-pointer truncate max-w-[125px]">
+              <option value="Centro" selected>Suc. Centro</option>
+              <option value="Norte">Suc. Norte</option>
+              <option value="Sur">Suc. Sur</option>
+              <option value="Cumbayá">Suc. Cumbayá</option>
+            </select>
           </div>
-
-          <!-- Pills de Marcas y Categorías -->
-          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
-            <button onclick="selectCategory('Todos')" data-pill="Todos" class="category-pill px-3 py-1 rounded-lg border font-bold whitespace-nowrap transition bg-orange-600 text-white border-orange-600">Todos</button>
-            <button onclick="selectCategory('Tornillos')" data-pill="Tornillos" class="category-pill bg-white text-stone-700 px-3 py-1 rounded-lg border border-orange-200/70 whitespace-nowrap transition font-medium">🔩 Tornillos</button>
-            <button onclick="selectBrand('DeWalt')" data-pill="DeWalt" class="category-pill bg-amber-50 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🟡 DeWalt</button>
-            <button onclick="selectBrand('Makita')" data-pill="Makita" class="category-pill bg-sky-50 text-sky-900 border border-sky-200 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🔵 Makita</button>
-            <button onclick="selectBrand('Stanley')" data-pill="Stanley" class="category-pill bg-yellow-50 text-yellow-900 border border-yellow-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🟡 Stanley</button>
-            <button onclick="selectBrand('Truper')" data-pill="Truper" class="category-pill bg-orange-50 text-orange-900 border border-orange-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🟠 Truper</button>
-            <button onclick="selectBrand('Bosch')" data-pill="Bosch" class="category-pill bg-blue-50 text-blue-900 border border-blue-200 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🔵 Bosch</button>
-            <button onclick="selectBrand('Selvalegre')" data-pill="Selvalegre" class="category-pill bg-stone-100 text-stone-800 border border-stone-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🧱 Selvalegre</button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="filterTopRank(0)" id="rank-btn-all" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-orange-600 text-white transition whitespace-nowrap shrink-0">Todos</button>
+            <button onclick="filterTopRank(5)" id="rank-btn-top5" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 transition whitespace-nowrap shrink-0">🏆 Top 5</button>
+            <button onclick="filterTopRank(10)" id="rank-btn-top10" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 transition whitespace-nowrap shrink-0">🔥 Top 10</button>
           </div>
+        </div>
+
+        <!-- Marcas -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
+          <button onclick="selectCategory('Todos')" data-pill="Todos" class="category-pill px-3 py-1 rounded-lg border font-bold whitespace-nowrap transition bg-orange-600 text-white border-orange-600">Todos</button>
+          <button onclick="selectCategory('Tornillos')" data-pill="Tornillos" class="category-pill bg-white text-stone-700 px-3 py-1 rounded-lg border border-orange-200/70 whitespace-nowrap transition font-medium">🔩 Tornillos</button>
+          <button onclick="selectBrand('DeWalt')" data-pill="DeWalt" class="category-pill bg-amber-50 text-amber-900 border border-amber-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🟡 DeWalt</button>
+          <button onclick="selectBrand('Makita')" data-pill="Makita" class="category-pill bg-sky-50 text-sky-900 border border-sky-200 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🔵 Makita</button>
+          <button onclick="selectBrand('Stanley')" data-pill="Stanley" class="category-pill bg-yellow-50 text-yellow-900 border border-yellow-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🟡 Stanley</button>
+          <button onclick="selectBrand('Truper')" data-pill="Truper" class="category-pill bg-orange-50 text-orange-900 border border-orange-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🟠 Truper</button>
+          <button onclick="selectBrand('Bosch')" data-pill="Bosch" class="category-pill bg-blue-50 text-blue-900 border border-blue-200 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🔵 Bosch</button>
+          <button onclick="selectBrand('Selvalegre')" data-pill="Selvalegre" class="category-pill bg-stone-100 text-stone-800 border border-stone-300 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap transition">🧱 Selvalegre</button>
         </div>
       </header>
 
-      <!-- ──────────────────────────────────────────────────────
-           PESTAÑA 1: TIENDA (SCROLL INFINITO PROGRESIVO)
-           ────────────────────────────────────────────────────── -->
-      <section id="tab-store" class="flex-1 p-3.5 space-y-3">
-        <!-- Banner compacto asesor -->
-        <div class="bg-gradient-to-r from-stone-900 via-stone-800 to-orange-950 text-white rounded-2xl p-3 shadow-sm flex items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="text-lg shrink-0">👨‍💼</span>
-            <div class="min-w-0">
-              <p class="font-bold text-amber-300 truncate">¿Necesitas asesoría en sucursal?</p>
-              <p class="text-[10px] text-stone-300 truncate">Atención humana inmediata por WhatsApp</p>
-            </div>
-          </div>
-          <a href="https://wa.me/593988921136?text=Hola,%20solicito%20atenci%C3%B3n%20con%20un%20asesor%20comercial" target="_blank" class="bg-orange-600 hover:bg-orange-500 text-white font-bold px-3 py-1.5 rounded-xl text-[11px] transition shrink-0 active:scale-95 shadow">
-            Contactar
-          </a>
-        </div>
-
-        <!-- Contador de productos cargados -->
+      <main class="flex-1 p-3.5 space-y-2.5">
         <div class="flex items-center justify-between text-[11px] text-stone-500 px-1">
           <span id="catalog-count-label">Cargando productos...</span>
-          <span class="text-orange-700 font-semibold"><i class="fa-solid fa-shield-halved mr-1"></i>Precios actualizados</span>
+          <span class="text-orange-700 font-semibold">Catálogo móvil</span>
         </div>
 
-        <!-- Lista de Productos (Scroll Infinito) -->
         <div id="catalog-products-list" class="space-y-2.5"></div>
 
-        <!-- Skeletons de Carga Progresiva -->
+        <!-- Skeletons Infinite Scroll -->
         <div id="infinite-loading-skeletons" class="hidden space-y-2.5">
           <div class="bg-white p-3 rounded-2xl border border-orange-100 animate-pulse flex gap-3">
             <div class="w-20 h-20 bg-orange-100/70 rounded-xl shrink-0"></div>
@@ -225,99 +184,27 @@
           </div>
         </div>
 
-        <!-- Sentinel para IntersectionObserver -->
         <div id="scroll-sentinel" class="h-6 flex items-center justify-center">
-          <span id="end-of-catalog-msg" class="hidden text-[11px] text-stone-400 font-medium">✨ Has visto todos los productos disponibles</span>
+          <span id="end-of-catalog-msg" class="hidden text-[11px] text-stone-400 font-medium">✨ Todos los productos cargados</span>
         </div>
 
-        <!-- Estado Vacío -->
         <div id="catalog-empty-state" class="hidden text-center py-12">
           <div class="w-14 h-14 bg-orange-50 text-orange-400 rounded-2xl flex items-center justify-center mx-auto mb-2 text-2xl">
             <i class="fa-solid fa-box-open"></i>
           </div>
-          <p class="font-bold text-stone-800 text-sm">No encontramos productos</p>
-          <p class="text-xs text-stone-500 mt-0.5">Prueba otra búsqueda o cambia de marca.</p>
+          <p class="font-bold text-stone-800 text-sm">Sin resultados</p>
+          <p class="text-xs text-stone-500 mt-0.5">Prueba otra palabra o marca.</p>
         </div>
-      </section>
+      </main>
 
-      <!-- ──────────────────────────────────────────────────────
-           PESTAÑA 2: SEGUIMIENTO DE PEDIDOS (TIMELINE VISUAL)
-           ────────────────────────────────────────────────────── -->
-      <section id="tab-tracking" class="hidden flex-1 p-3.5 space-y-3">
-        <div class="bg-gradient-to-br from-orange-600 to-amber-600 text-white rounded-2xl p-4 shadow-md shadow-orange-600/20">
-          <div class="flex items-center justify-between">
-            <div>
-              <p class="text-[11px] uppercase tracking-wider text-orange-100 font-bold">Seguimiento en vivo</p>
-              <h2 class="text-base font-black leading-tight mt-0.5">Estado de tus Pedidos</h2>
-            </div>
-            <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-lg">
-              <i class="fa-solid fa-truck-fast"></i>
-            </div>
-          </div>
-          <p class="text-[11px] text-orange-50 mt-1.5">Toca cualquier pedido para ver sus productos y qué paso falta.</p>
-        </div>
-
-        <div id="tracking-list-container" class="space-y-3">
-          <div class="bg-white p-4 rounded-2xl border border-orange-100 animate-pulse space-y-3">
-            <div class="h-4 bg-orange-100 rounded w-1/2"></div>
-            <div class="h-2 bg-stone-200 rounded w-full"></div>
-            <div class="h-3 bg-stone-100 rounded w-2/3"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ──────────────────────────────────────────────────────
-           PESTAÑA 3: HISTORIAL Y CARTERA (CLIENTE / PROVEEDOR)
-           ────────────────────────────────────────────────────── -->
-      <section id="tab-ledger" class="hidden flex-1 p-3.5 space-y-3">
-        <!-- Encabezado de Rol + Seguridad -->
-        <div class="bg-white rounded-2xl p-3.5 border border-orange-200/70 shadow-xs flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-orange-600" id="ledger-role-tag">Perfil verificado</p>
-            <h2 class="font-black text-stone-900 text-sm truncate" id="ledger-section-title">Mis Compras y Cartera</h2>
-            <p class="text-[11px] text-stone-500 truncate" id="ledger-user-name">Cargando datos seguros...</p>
-          </div>
-          <div class="px-2.5 py-1.5 rounded-xl bg-orange-50 border border-orange-200 text-orange-800 text-[10px] font-bold flex items-center gap-1 shrink-0">
-            <i class="fa-solid fa-lock"></i> Cifrado
-          </div>
-        </div>
-
-        <!-- 3 Tarjetas KPI Financieras -->
-        <div class="grid grid-cols-3 gap-2">
-          <div class="bg-white rounded-2xl p-2.5 border border-orange-100 shadow-2xs text-center">
-            <p class="text-[10px] text-stone-500 font-semibold truncate" id="kpi-label-total">Total</p>
-            <p class="font-black text-stone-900 text-sm mt-0.5" id="kpi-val-total">$0.00</p>
-          </div>
-          <div class="bg-emerald-50/70 rounded-2xl p-2.5 border border-emerald-200/70 shadow-2xs text-center">
-            <p class="text-[10px] text-emerald-700 font-semibold truncate" id="kpi-label-paid">Pagado</p>
-            <p class="font-black text-emerald-700 text-sm mt-0.5" id="kpi-val-paid">$0.00</p>
-          </div>
-          <div class="bg-orange-50 rounded-2xl p-2.5 border border-orange-200 shadow-2xs text-center">
-            <p class="text-[10px] text-orange-800 font-semibold truncate" id="kpi-label-pending">Pendiente</p>
-            <p class="font-black text-orange-700 text-sm mt-0.5" id="kpi-val-pending">$0.00</p>
-          </div>
-        </div>
-
-        <!-- Filtros de Estado -->
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
-          <button onclick="loadLedger('all')" data-lfilter="all" class="ledger-pill px-3 py-1 rounded-full font-bold bg-orange-600 text-white whitespace-nowrap">Todos</button>
-          <button onclick="loadLedger('delivered')" data-lfilter="delivered" class="ledger-pill px-3 py-1 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">✅ Entregado</button>
-          <button onclick="loadLedger('in_progress')" data-lfilter="in_progress" class="ledger-pill px-3 py-1 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">🚚 Falta entrega</button>
-          <button onclick="loadLedger('pending_payment')" data-lfilter="pending_payment" class="ledger-pill px-3 py-1 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">💳 Con saldo</button>
-        </div>
-
-        <!-- Listado de Movimientos / Cartera -->
-        <div id="ledger-list-container" class="space-y-2.5"></div>
-      </section>
-
-      <!-- Barra Flotante Inferior de Resumen de Carrito (Sobre la Bottom Nav) -->
-      <div id="floating-cart-bar" class="hidden fixed bottom-[68px] left-3 right-3 max-w-md mx-auto z-20">
+      <!-- Barra Flotante Carrito -->
+      <div id="floating-cart-bar" class="hidden fixed bottom-3 left-3 right-3 max-w-md mx-auto z-20">
         <button onclick="openCartDialog()" class="w-full bg-gradient-to-r from-orange-600 to-amber-600 text-white rounded-2xl p-3 flex items-center justify-between shadow-xl shadow-orange-900/25 active:scale-[0.98] transition">
           <div class="flex items-center gap-2.5">
             <div class="w-7 h-7 rounded-xl bg-white/20 flex items-center justify-center font-bold text-xs">
               <span id="floating-cart-count">0</span>
             </div>
-            <span class="font-bold text-xs tracking-wide">Ver Carrito</span>
+            <span class="font-bold text-xs">Ver Carrito</span>
           </div>
           <div class="flex items-center gap-1 font-black text-sm">
             <span id="floating-cart-total">$0.00</span>
@@ -326,36 +213,18 @@
         </button>
       </div>
 
-      <!-- Burbuja Flotante del Asistente Castor -->
-      <div id="floating-assistant-bubble" class="fixed bottom-[76px] right-4 z-30 flex items-center gap-2 transition-all duration-200">
-        <button onclick="openAssistantModal()" class="relative flex items-center gap-1.5 pl-3 pr-2.5 py-2 rounded-full bg-gradient-to-tr from-stone-900 to-orange-800 text-white shadow-xl shadow-stone-900/30 transition active:scale-95 border-2 border-orange-200" title="Pedir Asistencia a Castor">
+      <!-- Burbuja Flotante Asistente -->
+      <div id="floating-assistant-bubble" class="fixed bottom-5 right-4 z-30 transition-all duration-200">
+        <button onclick="openAssistantModal()" class="relative flex items-center gap-1.5 pl-3 pr-2.5 py-2 rounded-full bg-gradient-to-tr from-stone-900 to-orange-800 text-white shadow-xl transition active:scale-95 border-2 border-orange-200">
           <span class="text-xs font-bold whitespace-nowrap">¿Ayuda?</span>
           <span class="text-base leading-none">🦫</span>
           <span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 border-2 border-white rounded-full animate-pulse"></span>
         </button>
       </div>
-
-      <!-- Barra de Navegación Inferior Nativa (3 Pestañas) -->
-      <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto z-30 bg-white/95 backdrop-blur-md border-t border-orange-200/80 px-2 py-1.5 shadow-lg">
-        <div class="grid grid-cols-3 gap-1">
-          <button onclick="switchTab('store')" id="nav-tab-store" class="flex flex-col items-center justify-center py-1 rounded-xl text-orange-600 bg-orange-50 font-bold transition active:scale-95">
-            <i class="fa-solid fa-store text-base"></i>
-            <span class="text-[10px] mt-0.5">Tienda</span>
-          </button>
-          <button onclick="switchTab('tracking')" id="nav-tab-tracking" class="flex flex-col items-center justify-center py-1 rounded-xl text-stone-500 hover:text-orange-600 font-semibold transition active:scale-95">
-            <i class="fa-solid fa-truck-fast text-base"></i>
-            <span class="text-[10px] mt-0.5">Seguimiento</span>
-          </button>
-          <button onclick="switchTab('ledger')" id="nav-tab-ledger" class="flex flex-col items-center justify-center py-1 rounded-xl text-stone-500 hover:text-orange-600 font-semibold transition active:scale-95">
-            <i class="fa-solid fa-wallet text-base"></i>
-            <span class="text-[10px] mt-0.5">Cartera</span>
-          </button>
-        </div>
-      </nav>
     </div>
 
     <!-- ══════════════════════════════════════════════════════════
-         ESCENARIO B: MODO BOT EXCLUSIVO (FULLSCREEN CHATBOT)
+         VISTA 2: MODO BOT EXCLUSIVO (?mode=bot)
          ══════════════════════════════════════════════════════════ -->
     <div id="bot-mode-view" class="hidden flex-1 flex flex-col h-[100dvh] bg-[#FFFBF5]">
       <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-orange-200/70 px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
@@ -372,8 +241,7 @@
 
         <div class="flex items-center gap-1.5 shrink-0">
           <button onclick="switchMode('catalog')" class="px-2.5 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-800 font-bold text-xs flex items-center gap-1 transition active:scale-95 border border-orange-200 whitespace-nowrap">
-            <span>🛍️</span>
-            <span>Tienda</span>
+            <span>🛍️</span><span>Tienda</span>
           </button>
           <button onclick="openCartDialog()" class="relative p-2 rounded-xl bg-white hover:bg-orange-50 text-orange-700 transition active:scale-95 border border-orange-200">
             <i class="fa-solid fa-cart-shopping text-sm"></i>
@@ -382,7 +250,6 @@
         </div>
       </header>
 
-      <!-- Feed Conversacional -->
       <main id="chat-messages-container" class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#FFFBF5]">
         <div class="flex items-start gap-2 max-w-[92%]">
           <div class="w-7 h-7 rounded-xl bg-orange-600 text-white flex items-center justify-center shrink-0 shadow-xs text-xs">🦫</div>
@@ -395,16 +262,15 @@
           </div>
         </div>
 
-        <div id="initial-chips-container" class="flex flex-wrap gap-1.5 pt-0.5 pl-9">
-          <button onclick="sendQuickQuery('Ver Top 5')" class="px-2.5 py-1 rounded-full bg-white border border-orange-200 text-orange-800 text-[11px] font-bold shadow-2xs hover:bg-orange-50 active:scale-95 transition whitespace-nowrap">🏆 Top 5</button>
-          <button onclick="sendQuickQuery('Busco un taladro')" class="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-stone-700 text-[11px] font-medium shadow-2xs hover:bg-orange-50 active:scale-95 transition whitespace-nowrap">🔧 Taladros</button>
-          <button onclick="sendQuickQuery('Comparar marcas')" class="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-stone-700 text-[11px] font-medium shadow-2xs hover:bg-orange-50 active:scale-95 transition whitespace-nowrap">⚖️ Marcas</button>
-          <button onclick="sendQuickQuery('Horarios y sucursales')" class="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-stone-700 text-[11px] font-medium shadow-2xs hover:bg-orange-50 active:scale-95 transition whitespace-nowrap">🏢 Horarios</button>
-          <button onclick="sendQuickQuery('Formas de pago')" class="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-stone-700 text-[11px] font-medium shadow-2xs hover:bg-orange-50 active:scale-95 transition whitespace-nowrap">💳 Pagos</button>
+        <div class="flex flex-wrap gap-1.5 pt-0.5 pl-9">
+          <button onclick="sendQuickQuery('Ver Top 5')" class="px-2.5 py-1 rounded-full bg-white border border-orange-200 text-orange-800 text-[11px] font-bold shadow-2xs active:scale-95 whitespace-nowrap">🏆 Top 5</button>
+          <button onclick="sendQuickQuery('Busco un taladro')" class="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-stone-700 text-[11px] font-medium shadow-2xs active:scale-95 whitespace-nowrap">🔧 Taladros</button>
+          <button onclick="sendQuickQuery('Comparar marcas')" class="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-stone-700 text-[11px] font-medium shadow-2xs active:scale-95 whitespace-nowrap">⚖️ Marcas</button>
+          <button onclick="sendQuickQuery('Horarios y sucursales')" class="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-stone-700 text-[11px] font-medium shadow-2xs active:scale-95 whitespace-nowrap">🏢 Horarios</button>
+          <button onclick="sendQuickQuery('Formas de pago')" class="px-2.5 py-1 rounded-full bg-white border border-stone-200 text-stone-700 text-[11px] font-medium shadow-2xs active:scale-95 whitespace-nowrap">💳 Pagos</button>
         </div>
       </main>
 
-      <!-- Preview Imagen -->
       <div id="image-preview-bar" class="hidden px-4 py-2 bg-orange-50 border-t border-orange-200 flex items-center justify-between">
         <div class="flex items-center gap-2">
           <img id="image-preview-thumb" src="" alt="Vista previa" class="w-10 h-10 object-cover rounded-lg border border-white shadow">
@@ -413,12 +279,9 @@
             <p class="text-[10px] text-stone-500">Diagnóstico técnico</p>
           </div>
         </div>
-        <button onclick="clearSelectedImage()" class="p-1 text-stone-500 hover:text-red-500">
-          <i class="fa-solid fa-circle-xmark text-sm"></i>
-        </button>
+        <button onclick="clearSelectedImage()" class="p-1 text-stone-500 hover:text-red-500"><i class="fa-solid fa-circle-xmark text-sm"></i></button>
       </div>
 
-      <!-- Barra de Grabación de Audio -->
       <div id="audio-recording-bar" class="hidden px-4 py-3 bg-red-50 border-t border-red-200 flex items-center justify-between">
         <div class="flex items-center gap-2">
           <span class="w-2.5 h-2.5 rounded-full bg-red-600 animate-ping"></span>
@@ -434,14 +297,11 @@
         </div>
         <div class="flex items-center gap-1.5">
           <button onclick="cancelAudioRecording()" class="px-2.5 py-1.5 rounded-xl bg-stone-200 text-stone-700 text-xs font-bold">Cancelar</button>
-          <button onclick="sendAudioRecording()" class="px-3 py-1.5 rounded-xl bg-red-600 text-white font-bold text-xs flex items-center gap-1 shadow">
-            <i class="fa-solid fa-paper-plane text-xs"></i> Enviar
-          </button>
+          <button onclick="sendAudioRecording()" class="px-3 py-1.5 rounded-xl bg-red-600 text-white font-bold text-xs flex items-center gap-1 shadow"><i class="fa-solid fa-paper-plane text-xs"></i> Enviar</button>
         </div>
       </div>
 
-      <!-- Footer Entrada Multimodal -->
-      <footer id="chat-input-footer" class="bg-white border-t border-orange-200/80 p-2.5 shadow-lg">
+      <footer class="bg-white border-t border-orange-200/80 p-2.5 shadow-lg">
         <div class="flex items-center gap-2">
           <label class="p-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 cursor-pointer transition active:scale-95 shrink-0 flex items-center justify-center">
             <i class="fa-solid fa-camera text-base"></i>
@@ -457,7 +317,7 @@
             class="flex-1 bg-[#FFFBF5] border border-orange-200 rounded-xl px-3.5 py-2 text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white transition"
             onkeydown="if(event.key === 'Enter') submitChatMessage()"
           >
-          <button onclick="submitChatMessage()" class="p-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white transition active:scale-95 shrink-0 shadow-md shadow-orange-600/25 flex items-center justify-center">
+          <button onclick="submitChatMessage()" class="p-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white transition active:scale-95 shrink-0 shadow-md flex items-center justify-center">
             <i class="fa-solid fa-paper-plane text-xs"></i>
           </button>
         </div>
@@ -465,83 +325,148 @@
     </div>
 
     <!-- ══════════════════════════════════════════════════════════
+         VISTA 3: SEGUIMIENTO INDEPENDIENTE (?mode=tracking) — MINIMALISTA
+         ══════════════════════════════════════════════════════════ -->
+    <div id="tracking-mode-view" class="hidden flex-1 flex flex-col min-h-[100dvh] bg-[#FFFBF5]">
+      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-orange-200/70 px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center text-white shadow-sm shrink-0">
+            <i class="fa-solid fa-truck-fast text-sm"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 id="tracking-header-title" class="font-black text-stone-900 text-sm leading-tight truncate">Seguimiento</h1>
+            <p id="tracking-header-sub" class="text-[11px] text-stone-500 truncate">Estado en tiempo real</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="switchMode('ledger')" class="px-2.5 py-1.5 rounded-xl bg-orange-50 text-orange-800 font-bold text-[11px] border border-orange-200 active:scale-95 whitespace-nowrap">
+            📊 Cartera
+          </button>
+          <span class="px-2 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
+            <i class="fa-solid fa-lock"></i>
+          </span>
+        </div>
+      </header>
+
+      <main class="flex-1 p-4 space-y-3">
+        <div id="tracking-list-container" class="space-y-3">
+          <div class="bg-white p-4 rounded-2xl border border-orange-100 animate-pulse space-y-3">
+            <div class="h-4 bg-orange-100 rounded w-1/2"></div>
+            <div class="h-2 bg-stone-200 rounded w-full"></div>
+            <div class="h-3 bg-stone-100 rounded w-2/3"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════
+         VISTA 4: COMPRAS / VENTAS Y CARTERA (?mode=ledger) — MINIMALISTA
+         ══════════════════════════════════════════════════════════ -->
+    <div id="ledger-mode-view" class="hidden flex-1 flex flex-col min-h-[100dvh] bg-[#FFFBF5]">
+      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-orange-200/70 px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center text-white shadow-sm shrink-0">
+            <i class="fa-solid fa-wallet text-sm"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 id="ledger-section-title" class="font-black text-stone-900 text-sm leading-tight truncate">Mis Compras y Cartera</h1>
+            <p id="ledger-user-name" class="text-[11px] text-stone-500 truncate">Cargando perfil seguro...</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span id="ledger-role-badge" class="px-2 py-1 rounded-lg bg-orange-100 text-orange-800 text-[10px] font-bold border border-orange-200 whitespace-nowrap">Cliente</span>
+          <button onclick="switchMode('tracking')" class="px-2.5 py-1.5 rounded-xl bg-white text-stone-700 font-bold text-[11px] border border-orange-200 active:scale-95 whitespace-nowrap">
+            📦 Flujo
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-4 space-y-3.5">
+        <!-- 3 KPIs Minimalistas -->
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-white rounded-2xl p-3 border border-orange-100 shadow-2xs text-center">
+            <p class="text-[10px] text-stone-500 font-semibold truncate" id="kpi-label-total">Total</p>
+            <p class="font-black text-stone-900 text-sm mt-0.5" id="kpi-val-total">$0.00</p>
+          </div>
+          <div class="bg-emerald-50/70 rounded-2xl p-3 border border-emerald-200/70 shadow-2xs text-center">
+            <p class="text-[10px] text-emerald-700 font-semibold truncate" id="kpi-label-paid">Pagado</p>
+            <p class="font-black text-emerald-700 text-sm mt-0.5" id="kpi-val-paid">$0.00</p>
+          </div>
+          <div class="bg-orange-50 rounded-2xl p-3 border border-orange-200 shadow-2xs text-center">
+            <p class="text-[10px] text-orange-800 font-semibold truncate" id="kpi-label-pending">Pendiente</p>
+            <p class="font-black text-orange-700 text-sm mt-0.5" id="kpi-val-pending">$0.00</p>
+          </div>
+        </div>
+
+        <!-- Filtros rápidos -->
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
+          <button onclick="loadLedger('all')" data-lfilter="all" class="ledger-pill px-3 py-1.5 rounded-full font-bold bg-orange-600 text-white whitespace-nowrap">Todos</button>
+          <button onclick="loadLedger('delivered')" data-lfilter="delivered" class="ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">✅ Entregado</button>
+          <button onclick="loadLedger('in_progress')" data-lfilter="in_progress" class="ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">🚚 Falta entrega</button>
+          <button onclick="loadLedger('pending_payment')" data-lfilter="pending_payment" class="ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">💳 Con saldo</button>
+        </div>
+
+        <!-- Listado limpio -->
+        <div id="ledger-list-container" class="space-y-2.5"></div>
+      </main>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════
          DIÁLOGOS NATIVOS (<dialog> - MODERN WEB GUIDANCE)
          ══════════════════════════════════════════════════════════ -->
-
-    <!-- DIALOG 1: ASISTENTE FLOTANTE -->
-    <dialog id="assistant-dialog" class="bottom-sheet h-[84dvh] rounded-t-3xl bg-[#FFFBF5] p-0 shadow-2xl border border-orange-200">
+    <dialog id="assistant-dialog" class="bottom-sheet h-[82dvh] rounded-t-3xl bg-[#FFFBF5] p-0 shadow-2xl border border-orange-200">
       <div class="p-3.5 border-b border-orange-200/80 bg-white flex items-center justify-between rounded-t-3xl shrink-0">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-xl bg-orange-600 text-white flex items-center justify-center text-sm shadow">🦫</div>
           <div>
             <h3 class="font-bold text-stone-900 text-xs">Asistente Castor</h3>
-            <p class="text-[10px] text-orange-600 font-semibold">En línea • Sin perder tu carrito</p>
+            <p class="text-[10px] text-orange-600 font-semibold">En línea</p>
           </div>
         </div>
-        <button onclick="closeAssistantModal()" class="w-7 h-7 rounded-full bg-orange-50 hover:bg-orange-100 text-stone-600 flex items-center justify-center transition">
+        <button onclick="closeAssistantModal()" class="w-7 h-7 rounded-full bg-orange-50 text-stone-600 flex items-center justify-center">
           <i class="fa-solid fa-xmark text-xs"></i>
         </button>
       </div>
       <div id="modal-chat-messages" class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
         <div class="bg-white p-3 rounded-2xl rounded-tl-xs border border-orange-100 shadow-2xs">
-          <p class="text-stone-800">¡Hola! Soy <strong>Castor</strong> 🦫. ¿Qué herramienta, material o pedido deseas consultar?</p>
+          <p class="text-stone-800">¡Hola! Soy <strong>Castor</strong> 🦫. ¿En qué te ayudo hoy?</p>
         </div>
       </div>
       <div class="p-2.5 border-t border-orange-200/80 bg-white flex items-center gap-1.5 shrink-0">
-        <input
-          type="text"
-          id="modal-chat-input"
-          placeholder="Ej: busco un taladro, cemento..."
-          class="flex-1 bg-[#FFFBF5] border border-orange-200 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-orange-500 focus:outline-none"
-          onkeydown="if(event.key === 'Enter') submitModalChatMessage()"
-        >
-        <button onclick="submitModalChatMessage()" class="p-2.5 rounded-xl bg-orange-600 text-white shadow font-bold text-xs active:scale-95">
-          <i class="fa-solid fa-paper-plane"></i>
-        </button>
+        <input type="text" id="modal-chat-input" placeholder="Escribe tu consulta..." class="flex-1 bg-[#FFFBF5] border border-orange-200 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-orange-500 focus:outline-none" onkeydown="if(event.key === 'Enter') submitModalChatMessage()">
+        <button onclick="submitModalChatMessage()" class="p-2.5 rounded-xl bg-orange-600 text-white shadow font-bold text-xs active:scale-95"><i class="fa-solid fa-paper-plane"></i></button>
       </div>
     </dialog>
 
-    <!-- DIALOG 2: CARRITO Y CHECKOUT -->
     <dialog id="cart-dialog" class="bottom-sheet h-[88dvh] rounded-t-3xl bg-[#FFFBF5] p-0 shadow-2xl border border-orange-200">
       <div class="p-4 border-b border-orange-200/80 flex items-center justify-between bg-white rounded-t-3xl shrink-0">
         <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-xl bg-orange-100 text-orange-700 flex items-center justify-center text-sm font-bold">
-            <i class="fa-solid fa-cart-shopping"></i>
-          </div>
+          <div class="w-8 h-8 rounded-xl bg-orange-100 text-orange-700 flex items-center justify-center text-sm font-bold"><i class="fa-solid fa-cart-shopping"></i></div>
           <div>
             <h2 class="font-black text-stone-900 text-sm">Tu Carrito</h2>
             <p class="text-[11px] text-stone-500" id="cart-drawer-count">0 productos</p>
           </div>
         </div>
-        <button onclick="closeCartDialog()" class="w-8 h-8 rounded-full bg-orange-50 hover:bg-orange-100 text-stone-600 flex items-center justify-center transition">
-          <i class="fa-solid fa-xmark text-sm"></i>
-        </button>
+        <button onclick="closeCartDialog()" class="w-8 h-8 rounded-full bg-orange-50 text-stone-600 flex items-center justify-center"><i class="fa-solid fa-xmark text-sm"></i></button>
       </div>
 
       <div id="cart-items-container" class="flex-1 overflow-y-auto p-4 space-y-3 divide-y divide-orange-100"></div>
 
-      <!-- Solo visible cuando hay productos en el carrito -->
       <div id="cart-checkout-section" class="hidden p-4 border-t border-orange-200/80 bg-white space-y-2.5 text-xs shrink-0 overflow-y-auto max-h-[55dvh]">
         <div>
-          <label class="font-bold text-stone-700 block mb-1">Método de Entrega:</label>
+          <label class="font-bold text-stone-700 block mb-1">Entrega:</label>
           <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="setDelivery('pickup')" id="btn-pickup" class="py-2 px-2 rounded-xl border border-orange-600 bg-orange-50 text-orange-800 font-bold flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-store"></i> Retiro en Local
-            </button>
-            <button type="button" onclick="setDelivery('delivery')" id="btn-delivery" class="py-2 px-2 rounded-xl border border-stone-200 bg-white text-stone-600 font-medium flex items-center justify-center gap-1.5 transition">
-              <i class="fa-solid fa-truck-fast"></i> A Domicilio
-            </button>
+            <button type="button" onclick="setDelivery('pickup')" id="btn-pickup" class="py-2 px-2 rounded-xl border border-orange-600 bg-orange-50 text-orange-800 font-bold flex items-center justify-center gap-1.5"><i class="fa-solid fa-store"></i> Retiro</button>
+            <button type="button" onclick="setDelivery('delivery')" id="btn-delivery" class="py-2 px-2 rounded-xl border border-stone-200 bg-white text-stone-600 font-medium flex items-center justify-center gap-1.5"><i class="fa-solid fa-truck-fast"></i> Domicilio</button>
           </div>
         </div>
-
         <div id="address-field-container" class="hidden space-y-1">
-          <label class="font-bold text-stone-700 block">Dirección de Entrega:</label>
+          <label class="font-bold text-stone-700 block">Dirección:</label>
           <input id="checkout-address" type="text" placeholder="Ej: Av. 10 de Agosto y Colón..." class="w-full bg-[#FFFBF5] border border-orange-200 rounded-lg p-2 text-xs focus:ring-2 focus:ring-orange-500 focus:outline-none">
         </div>
-
         <div class="grid grid-cols-2 gap-2">
           <div class="space-y-1">
-            <label class="font-bold text-stone-700">Tu Nombre:</label>
+            <label class="font-bold text-stone-700">Nombre:</label>
             <input id="checkout-name" type="text" placeholder="Nombre y Apellido" class="w-full bg-[#FFFBF5] border border-orange-200 rounded-lg p-2 text-xs focus:ring-2 focus:ring-orange-500 focus:outline-none">
           </div>
           <div class="space-y-1">
@@ -549,76 +474,42 @@
             <input id="checkout-phone" type="tel" placeholder="0984407038" class="w-full bg-[#FFFBF5] border border-orange-200 rounded-lg p-2 text-xs focus:ring-2 focus:ring-orange-500 focus:outline-none">
           </div>
         </div>
-
         <div class="space-y-1">
           <label class="font-bold text-stone-700">Forma de Pago:</label>
           <select id="checkout-payment" class="w-full bg-[#FFFBF5] border border-orange-200 rounded-lg p-2 text-xs font-semibold text-stone-800 focus:ring-2 focus:ring-orange-500 focus:outline-none">
             <option value="efectivo">💵 Efectivo contra entrega</option>
             <option value="transferencia">🏦 Transferencia (Pichincha / Guayaquil)</option>
-            <option value="tarjeta">💳 Tarjeta Débito / Crédito (Datafast)</option>
+            <option value="tarjeta">💳 Tarjeta Débito / Crédito</option>
           </select>
         </div>
-
         <div class="bg-[#FFFBF5] p-2.5 rounded-xl border border-orange-200/80 space-y-1 text-xs">
-          <div class="flex justify-between text-stone-500">
-            <span>Subtotal:</span>
-            <span id="cart-summary-subtotal" class="font-semibold">$0.00</span>
-          </div>
-          <div class="flex justify-between text-stone-500">
-            <span>IVA (15%):</span>
-            <span id="cart-summary-tax" class="font-semibold">$0.00</span>
-          </div>
-          <div class="flex justify-between text-sm font-black text-stone-900 pt-1 border-t border-orange-200/60">
-            <span>Total a Pagar:</span>
-            <span id="cart-summary-total" class="text-orange-700 text-base">$0.00</span>
-          </div>
+          <div class="flex justify-between text-stone-500"><span>Subtotal:</span><span id="cart-summary-subtotal" class="font-semibold">$0.00</span></div>
+          <div class="flex justify-between text-stone-500"><span>IVA (15%):</span><span id="cart-summary-tax" class="font-semibold">$0.00</span></div>
+          <div class="flex justify-between text-sm font-black text-stone-900 pt-1 border-t border-orange-200/60"><span>Total:</span><span id="cart-summary-total" class="text-orange-700 text-base">$0.00</span></div>
         </div>
-
-        <button id="btn-submit-order" onclick="submitCheckoutOrder()" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-orange-600/25 active:scale-[0.98] transition flex items-center justify-center gap-2 text-xs">
-          <i class="fa-solid fa-check"></i>
-          <span>Confirmar Pedido y Enviar a WhatsApp</span>
+        <button id="btn-submit-order" onclick="submitCheckoutOrder()" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg active:scale-[0.98] transition flex items-center justify-center gap-2 text-xs">
+          <i class="fa-solid fa-check"></i><span>Confirmar Pedido</span>
         </button>
       </div>
     </dialog>
 
-    <!-- DIALOG 3: PEDIDO EXITOSO -->
     <dialog id="order-success-dialog" class="center-modal rounded-3xl bg-white p-6 shadow-2xl border border-orange-100 text-center">
-      <div class="w-14 h-14 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-3 text-3xl shadow-sm">
-        <i class="fa-solid fa-circle-check"></i>
-      </div>
+      <div class="w-14 h-14 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-3 text-3xl"><i class="fa-solid fa-circle-check"></i></div>
       <h3 class="text-base font-black text-stone-900">¡Pedido Confirmado! 🎉</h3>
-      <p class="text-xs text-stone-500 mt-1">Registramos tu orden y puedes ver su avance en tiempo real en la pestaña Seguimiento.</p>
+      <p class="text-xs text-stone-500 mt-1">Te enviamos el comprobante a tu WhatsApp.</p>
       <div class="my-4 p-3 bg-[#FFFBF5] rounded-xl border border-orange-200/70 text-left text-xs space-y-1.5">
-        <div class="flex justify-between">
-          <span class="text-stone-500">N° de Pedido:</span>
-          <span id="success-order-num" class="font-black text-stone-800">#CAST-2026-0000</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-stone-500">Total:</span>
-          <span id="success-order-amount" class="font-black text-orange-700">$0.00</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-stone-500">Estado:</span>
-          <span class="font-bold text-amber-600">⏳ En preparación</span>
-        </div>
+        <div class="flex justify-between"><span class="text-stone-500">Pedido:</span><span id="success-order-num" class="font-black text-stone-800">#CAST-2026</span></div>
+        <div class="flex justify-between"><span class="text-stone-500">Total:</span><span id="success-order-amount" class="font-black text-orange-700">$0.00</span></div>
       </div>
       <div class="grid grid-cols-2 gap-2">
-        <button onclick="viewOrderInTracking()" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 rounded-xl shadow-sm transition active:scale-95 text-xs">
-          📦 Ver Seguimiento
-        </button>
-        <button onclick="closeSuccessModal()" class="w-full bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold py-2.5 rounded-xl transition active:scale-95 text-xs">
-          Cerrar
-        </button>
+        <button onclick="openTrackingAfterOrder()" class="w-full bg-orange-600 text-white font-bold py-2.5 rounded-xl text-xs">📦 Seguimiento</button>
+        <button onclick="closeSuccessModal()" class="w-full bg-stone-100 text-stone-700 font-bold py-2.5 rounded-xl text-xs">Cerrar</button>
       </div>
     </dialog>
 
   </div>
 
-  <!-- ══════════════════════════════════════════════════════════
-       LÓGICA DE LA APP (INFINITE SCROLL + SEGURIDAD + 3 PESTAÑAS)
-       ══════════════════════════════════════════════════════════ -->
   <script>
-    // Estado Global
     let loadedProducts = [];
     let productsById = {};
     let currentPage = 1;
@@ -631,128 +522,81 @@
     let currentSearch = '';
     let currentSucursal = 'Centro';
     let currentTopRank = 0;
-    let currentMode = 'catalog';
-    let currentTab = 'store';
+    let currentMode = 'catalog'; // catalog | bot | tracking | ledger
     let cart = {};
     let deliveryType = 'pickup';
     let userProfile = null;
     let searchTimeout = null;
-
-    // Multimodal state
     let recordingInterval = null;
     let recordingSeconds = 0;
     let selectedImageBase64 = null;
 
     document.addEventListener('DOMContentLoaded', async () => {
       const urlParams = new URLSearchParams(window.location.search);
-      const urlMode = urlParams.get('mode');
-      const urlTab = urlParams.get('tab');
+      const urlMode = (urlParams.get('mode') || 'catalog').toLowerCase();
+      if (['catalog', 'bot', 'tracking', 'ledger'].includes(urlMode)) {
+        currentMode = urlMode;
+      }
 
-      if (urlMode === 'bot') currentMode = 'bot';
-
-      // Seguridad: limpiar cualquier parámetro sensible (?t=, ?phone=) de la barra del navegador
+      // Seguridad: ocultar cualquier parámetro sensible de la barra del navegador
       try {
-        const cleanUrl = currentMode === 'bot' ? '/catalogo?mode=bot' : '/catalogo';
-        window.history.replaceState({}, document.title, cleanUrl);
+        window.history.replaceState({}, document.title, `/catalogo?mode=${currentMode}`);
       } catch (e) {}
 
-      // Cargar carrito persistente
       try {
         const savedCart = localStorage.getItem('castor_cart');
         if (savedCart) cart = JSON.parse(savedCart);
       } catch (e) {}
 
-      updateModeViews();
       updateCartUI();
       setupInfiniteScrollObserver();
-
       await fetchUserProfile();
-      await resetAndFetchProducts();
-
-      if (urlTab === 'tracking' || urlTab === 'ledger') {
-        switchTab(urlTab);
-      }
+      switchMode(currentMode);
     });
 
-    // ─── Perfil Seguro (desde Cookie HttpOnly) ─────────────────
     async function fetchUserProfile() {
       try {
         const res = await fetch('/api/me/profile', { credentials: 'same-origin' });
         const json = await res.json();
         if (json.success && json.data) {
           userProfile = json.data;
-          document.getElementById('user-role-badge').innerText = userProfile.role_label || 'Cliente';
-          document.getElementById('user-subtitle').innerHTML = `
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-            <span class="truncate">${escapeHtml(userProfile.name)} • ${escapeHtml(userProfile.masked_phone)}</span>
-          `;
           if (userProfile.name && userProfile.name !== 'Visitante') {
             document.getElementById('checkout-name').value = userProfile.name;
           }
           if (userProfile.sucursal) {
             currentSucursal = userProfile.sucursal;
             const sel = document.getElementById('sucursal-select');
-            if ([...sel.options].some(o => o.value === userProfile.sucursal)) {
-              sel.value = userProfile.sucursal;
-            }
+            if ([...sel.options].some(o => o.value === userProfile.sucursal)) sel.value = userProfile.sucursal;
           }
         }
-      } catch (e) {
-        console.error('Error loading profile:', e);
-      }
+      } catch (e) {}
     }
 
-    // ─── Navegación de Modos y Pestañas ────────────────────────
     function switchMode(mode) {
       currentMode = mode;
-      updateModeViews();
-    }
-
-    function updateModeViews() {
-      const catalogView = document.getElementById('catalog-mode-view');
-      const botView = document.getElementById('bot-mode-view');
-      if (currentMode === 'bot') {
-        catalogView.classList.add('hidden');
-        botView.classList.remove('hidden');
-      } else {
-        botView.classList.add('hidden');
-        catalogView.classList.remove('hidden');
-      }
-    }
-
-    function switchTab(tab) {
-      currentTab = tab;
-      const tabs = ['store', 'tracking', 'ledger'];
-      tabs.forEach(t => {
-        const sec = document.getElementById(`tab-${t}`);
-        const btn = document.getElementById(`nav-tab-${t}`);
-        if (t === tab) {
-          sec.classList.remove('hidden');
-          btn.className = 'flex flex-col items-center justify-center py-1 rounded-xl text-orange-600 bg-orange-50 font-bold transition active:scale-95';
-        } else {
-          sec.classList.add('hidden');
-          btn.className = 'flex flex-col items-center justify-center py-1 rounded-xl text-stone-500 hover:text-orange-600 font-semibold transition active:scale-95';
-        }
+      const views = {
+        catalog: document.getElementById('catalog-mode-view'),
+        bot: document.getElementById('bot-mode-view'),
+        tracking: document.getElementById('tracking-mode-view'),
+        ledger: document.getElementById('ledger-mode-view'),
+      };
+      Object.entries(views).forEach(([k, el]) => {
+        if (!el) return;
+        el.classList.toggle('hidden', k !== mode);
       });
 
-      const storeControls = document.getElementById('store-header-controls');
-      if (tab === 'store') {
-        storeControls.classList.remove('hidden');
-      } else {
-        storeControls.classList.add('hidden');
-      }
-
-      if (tab === 'tracking') loadTrackingOrders();
-      if (tab === 'ledger') loadLedger('all');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (mode === 'catalog' && loadedProducts.length === 0) resetAndFetchProducts();
+      if (mode === 'tracking') loadTrackingOrders();
+      if (mode === 'ledger') loadLedger('all');
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
-    // ─── Infinite Scroll con IntersectionObserver ──────────────
+    // ─── INFINITE SCROLL TIENDA ────────────────────────────────
     function setupInfiniteScrollObserver() {
       const sentinel = document.getElementById('scroll-sentinel');
       if (!sentinel || !('IntersectionObserver' in window)) return;
       const observer = new IntersectionObserver((entries) => {
-        if (entries[0].isIntersecting && currentTab === 'store' && hasMoreProducts && !isLoadingProducts) {
+        if (entries[0].isIntersecting && currentMode === 'catalog' && hasMoreProducts && !isLoadingProducts) {
           fetchNextProductsPage();
         }
       }, { rootMargin: '160px' });
@@ -775,11 +619,7 @@
       document.getElementById('infinite-loading-skeletons').classList.remove('hidden');
 
       try {
-        const params = new URLSearchParams({
-          sucursal: currentSucursal,
-          page: String(currentPage),
-          limit: String(PAGE_LIMIT)
-        });
+        const params = new URLSearchParams({ sucursal: currentSucursal, page: String(currentPage), limit: String(PAGE_LIMIT) });
         if (currentCategory !== 'Todos') params.set('category', currentCategory);
         if (currentBrand !== 'Todos') params.set('brand', currentBrand);
         if (currentSearch.trim()) params.set('q', currentSearch.trim());
@@ -787,30 +627,17 @@
 
         const res = await fetch(`/api/catalog/products?${params.toString()}`);
         const json = await res.json();
-
         if (json.success) {
           const batch = json.data || [];
-          batch.forEach(p => {
-            loadedProducts.push(p);
-            productsById[p.id] = p;
-          });
+          batch.forEach(p => { loadedProducts.push(p); productsById[p.id] = p; });
           appendProductCards(batch);
-
           hasMoreProducts = Boolean(json.has_more);
           currentPage += 1;
-
-          document.getElementById('catalog-count-label').innerText =
-            `Mostrando ${loadedProducts.length} de ${json.total} productos`;
-
-          if (loadedProducts.length === 0) {
-            document.getElementById('catalog-empty-state').classList.remove('hidden');
-          } else if (!hasMoreProducts) {
-            document.getElementById('end-of-catalog-msg').classList.remove('hidden');
-          }
+          document.getElementById('catalog-count-label').innerText = `Mostrando ${loadedProducts.length} de ${json.total}`;
+          if (loadedProducts.length === 0) document.getElementById('catalog-empty-state').classList.remove('hidden');
+          else if (!hasMoreProducts) document.getElementById('end-of-catalog-msg').classList.remove('hidden');
         }
-      } catch (err) {
-        console.error('Error fetching products:', err);
-      } finally {
+      } catch (e) {} finally {
         isLoadingProducts = false;
         document.getElementById('infinite-loading-skeletons').classList.add('hidden');
       }
@@ -818,265 +645,172 @@
 
     function appendProductCards(batch) {
       const container = document.getElementById('catalog-products-list');
-      const fragment = document.createDocumentFragment();
-
+      const frag = document.createDocumentFragment();
       batch.forEach(p => {
-        const inCartQty = cart[p.id] ? cart[p.id].quantity : 0;
+        const qty = cart[p.id] ? cart[p.id].quantity : 0;
         const sucStock = p.sucursal_stocks ? (p.sucursal_stocks[currentSucursal] || 0) : p.stock;
         const inStock = sucStock > 0;
-
         const card = document.createElement('div');
-        card.className = 'animate-card bg-white p-3 rounded-2xl border border-orange-100 shadow-xs flex items-center justify-between gap-3 hover:border-orange-300 transition';
+        card.className = 'animate-card bg-white p-3 rounded-2xl border border-orange-100 shadow-xs flex items-center justify-between gap-3';
         card.innerHTML = `
-          <div class="w-20 h-20 bg-[#FFFBF5] rounded-xl overflow-hidden shrink-0 border border-orange-100 relative flex items-center justify-center">
+          <div class="w-20 h-20 bg-[#FFFBF5] rounded-xl overflow-hidden shrink-0 border border-orange-100 relative">
             <img src="${p.image_url}" alt="${escapeHtml(p.name)}" loading="lazy" class="w-full h-full object-cover" onerror="this.src='https://images.unsplash.com/photo-1504148455328-c376907d081c?w=400&auto=format&fit=crop&q=80'">
-            ${p.ranking_badge ? `<span class="absolute top-1 left-1 bg-orange-600/95 text-white font-extrabold text-[8px] px-1.5 py-0.5 rounded shadow leading-none">${p.ranking_badge}</span>` : ''}
-            ${!inStock ? `<span class="absolute inset-0 bg-stone-900/60 text-[10px] text-white font-bold flex items-center justify-center">Agotado</span>` : ''}
+            ${p.ranking_badge ? `<span class="absolute top-1 left-1 bg-orange-600/95 text-white font-extrabold text-[8px] px-1.5 py-0.5 rounded leading-none">${p.ranking_badge}</span>` : ''}
           </div>
-
           <div class="flex-1 min-w-0 space-y-0.5">
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="text-[9px] font-black uppercase text-orange-800 bg-orange-50 px-1.5 py-0.5 rounded border border-orange-200/70">${escapeHtml(p.brand)}</span>
-              <span class="text-[9px] text-stone-400 truncate">• ${escapeHtml(p.category)}</span>
-            </div>
-            <h3 class="font-bold text-stone-900 text-xs leading-snug line-clamp-1" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</h3>
-            <div class="flex items-center gap-1 text-[10px] text-amber-500">
-              <span>⭐ ${p.rating}</span>
-              <span class="text-stone-400 font-medium">(${p.reviews_count} reseñas)</span>
-            </div>
+            <span class="text-[9px] font-black uppercase text-orange-800 bg-orange-50 px-1.5 py-0.5 rounded border border-orange-200/70">${escapeHtml(p.brand)}</span>
+            <h3 class="font-bold text-stone-900 text-xs leading-snug line-clamp-1">${escapeHtml(p.name)}</h3>
+            <div class="text-[10px] text-amber-500">⭐ ${p.rating} <span class="text-stone-400">(${p.reviews_count})</span></div>
             <div class="flex items-center gap-2 pt-0.5">
               <span class="font-black text-stone-900 text-sm">$${p.price.toFixed(2)}</span>
-              <span class="text-[10px] px-1.5 py-0.5 rounded ${inStock ? 'bg-emerald-50 text-emerald-700 font-bold' : 'bg-red-50 text-red-600 font-bold'}">
-                ${inStock ? `${sucStock} disp.` : 'Sin stock'}
-              </span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded ${inStock ? 'bg-emerald-50 text-emerald-700 font-bold' : 'bg-red-50 text-red-600 font-bold'}">${inStock ? `${sucStock} disp.` : 'Agotado'}</span>
             </div>
           </div>
-
           <div class="shrink-0 flex items-center bg-[#FFFBF5] rounded-xl border border-orange-200/80 p-1">
-            <button onclick="updateCartItem('${p.id}', -1)" id="dec-btn-${p.id}" ${inCartQty === 0 ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-white text-stone-700 shadow-2xs flex items-center justify-center font-bold text-xs disabled:opacity-30 active:scale-90 transition">−</button>
-            <span class="w-6 text-center font-bold text-xs text-stone-800 no-select" id="catalog-qty-${p.id}">${inCartQty}</span>
-            <button onclick="updateCartItem('${p.id}', 1)" ${!inStock ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-orange-600 text-white shadow-2xs flex items-center justify-center font-bold text-xs disabled:opacity-30 active:scale-90 transition hover:bg-orange-700">+</button>
-          </div>
-        `;
-        fragment.appendChild(card);
+            <button onclick="updateCartItem('${p.id}', -1)" id="dec-btn-${p.id}" ${qty === 0 ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-white text-stone-700 font-bold text-xs disabled:opacity-30 active:scale-90">−</button>
+            <span class="w-6 text-center font-bold text-xs text-stone-800 no-select" id="catalog-qty-${p.id}">${qty}</span>
+            <button onclick="updateCartItem('${p.id}', 1)" ${!inStock ? 'disabled' : ''} class="w-6 h-6 rounded-lg bg-orange-600 text-white font-bold text-xs disabled:opacity-30 active:scale-90">+</button>
+          </div>`;
+        frag.appendChild(card);
       });
-      container.appendChild(fragment);
+      container.appendChild(frag);
     }
 
-    // Filtros Tienda
-    function selectCategory(cat) {
-      currentCategory = cat;
-      currentBrand = 'Todos';
-      updatePillsUI();
-      resetAndFetchProducts();
-    }
-
-    function selectBrand(brand) {
-      currentBrand = brand;
-      currentCategory = 'Todos';
-      updatePillsUI();
-      resetAndFetchProducts();
-    }
-
+    function selectCategory(cat) { currentCategory = cat; currentBrand = 'Todos'; updatePillsUI(); resetAndFetchProducts(); }
+    function selectBrand(brand) { currentBrand = brand; currentCategory = 'Todos'; updatePillsUI(); resetAndFetchProducts(); }
     function filterTopRank(rank) {
       currentTopRank = rank;
-      document.getElementById('rank-btn-all').className = rank === 0
-        ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-orange-600 text-white transition whitespace-nowrap shrink-0'
-        : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 transition whitespace-nowrap shrink-0';
-      document.getElementById('rank-btn-top5').className = rank === 5
-        ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-amber-500 text-white transition whitespace-nowrap shrink-0'
-        : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 transition whitespace-nowrap shrink-0';
-      document.getElementById('rank-btn-top10').className = rank === 10
-        ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-orange-700 text-white transition whitespace-nowrap shrink-0'
-        : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 transition whitespace-nowrap shrink-0';
+      document.getElementById('rank-btn-all').className = rank === 0 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-orange-600 text-white whitespace-nowrap shrink-0' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 whitespace-nowrap shrink-0';
+      document.getElementById('rank-btn-top5').className = rank === 5 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-amber-500 text-white whitespace-nowrap shrink-0' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 whitespace-nowrap shrink-0';
+      document.getElementById('rank-btn-top10').className = rank === 10 ? 'px-2 py-1 rounded-lg text-[11px] font-bold bg-orange-700 text-white whitespace-nowrap shrink-0' : 'px-2 py-1 rounded-lg text-[11px] font-bold bg-white text-stone-600 border border-orange-200/70 whitespace-nowrap shrink-0';
       resetAndFetchProducts();
     }
-
     function updatePillsUI() {
-      const activeKey = currentBrand !== 'Todos' ? currentBrand : currentCategory;
+      const key = currentBrand !== 'Todos' ? currentBrand : currentCategory;
       document.querySelectorAll('.category-pill').forEach(btn => {
-        if (btn.dataset.pill === activeKey) {
-          btn.classList.add('bg-orange-600', 'text-white', 'border-orange-600');
-          btn.classList.remove('bg-white', 'text-stone-700');
-        } else {
-          btn.classList.remove('bg-orange-600', 'text-white', 'border-orange-600');
-        }
+        if (btn.dataset.pill === key) { btn.classList.add('bg-orange-600', 'text-white', 'border-orange-600'); btn.classList.remove('bg-white', 'text-stone-700'); }
+        else { btn.classList.remove('bg-orange-600', 'text-white', 'border-orange-600'); }
       });
     }
-
     function handleSearchDebounced(val) {
       currentSearch = val;
-      const clearBtn = document.getElementById('clear-search-btn');
-      clearBtn.classList.toggle('hidden', !val.trim());
+      document.getElementById('clear-search-btn').classList.toggle('hidden', !val.trim());
       clearTimeout(searchTimeout);
       searchTimeout = setTimeout(() => resetAndFetchProducts(), 260);
     }
+    function clearSearch() { document.getElementById('catalog-search-input').value = ''; handleSearchDebounced(''); }
+    function changeSucursal(val) { currentSucursal = val; resetAndFetchProducts(); }
 
-    function clearSearch() {
-      document.getElementById('catalog-search-input').value = '';
-      handleSearchDebounced('');
-    }
-
-    function changeSucursal(val) {
-      currentSucursal = val;
-      resetAndFetchProducts();
-    }
-
-    // ─── PESTAÑA 2: SEGUIMIENTO DE PEDIDOS (TIMELINE) ──────────
+    // ─── SEGUIMIENTO INDEPENDIENTE (?mode=tracking) ────────────
     async function loadTrackingOrders() {
       const container = document.getElementById('tracking-list-container');
       try {
         const res = await fetch('/api/me/orders', { credentials: 'same-origin' });
         if (res.status === 401) {
-          container.innerHTML = `
-            <div class="bg-white rounded-2xl p-6 border border-orange-200 text-center space-y-2">
-              <div class="w-12 h-12 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center mx-auto text-xl"><i class="fa-solid fa-lock"></i></div>
-              <p class="font-bold text-stone-900 text-sm">Acceso protegido</p>
-              <p class="text-xs text-stone-500">Abre la tienda desde tu chat de WhatsApp para ver el seguimiento seguro de tus pedidos.</p>
-            </div>`;
+          container.innerHTML = `<div class="bg-white rounded-2xl p-6 border border-orange-200 text-center space-y-2"><div class="w-12 h-12 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center mx-auto text-xl"><i class="fa-solid fa-lock"></i></div><p class="font-bold text-stone-900 text-sm">Acceso protegido</p><p class="text-xs text-stone-500">Abre este enlace desde tu WhatsApp para ver tus pedidos.</p></div>`;
           return;
         }
         const json = await res.json();
+        const role = json.role || 'client';
+        document.getElementById('tracking-header-title').innerText = role === 'supplier' ? 'Seguimiento de Entregas' : 'Seguimiento de Pedidos';
+        if (userProfile) {
+          document.getElementById('tracking-header-sub').innerText = `${userProfile.name} • ${userProfile.masked_phone}`;
+        }
+
         const orders = json.data || [];
         const steps = json.timeline_steps || [];
-
         if (orders.length === 0) {
-          container.innerHTML = `
-            <div class="bg-white rounded-2xl p-6 border border-orange-100 text-center space-y-2">
-              <div class="w-12 h-12 rounded-2xl bg-orange-50 text-orange-500 flex items-center justify-center mx-auto text-xl"><i class="fa-solid fa-box-open"></i></div>
-              <p class="font-bold text-stone-800 text-sm">Aún no tienes pedidos activos</p>
-              <p class="text-xs text-stone-500">Cuando realices tu primera compra aquí verás el avance paso a paso.</p>
-              <button onclick="switchTab('store')" class="mt-2 px-4 py-2 rounded-xl bg-orange-600 text-white font-bold text-xs">Ir a la Tienda</button>
-            </div>`;
+          container.innerHTML = `<div class="bg-white rounded-2xl p-6 border border-orange-100 text-center space-y-2"><p class="font-bold text-stone-800 text-sm">Sin pedidos activos</p><p class="text-xs text-stone-500">Aquí aparecerá el avance de cada compra paso a paso.</p></div>`;
           return;
         }
 
         container.innerHTML = orders.map((o, idx) => {
-          const isDelivered = o.status === 'delivered';
-          const badgeClass = isDelivered
-            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            : 'bg-orange-50 text-orange-700 border-orange-200';
-
+          const isDel = o.status === 'delivered';
+          const badge = isDel ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-orange-50 text-orange-700 border-orange-200';
           const stepsHtml = steps.map((st, sIdx) => {
             const done = sIdx < o.step_index;
             const active = sIdx === o.step_index;
-            const dotClass = done
-              ? 'bg-orange-600 text-white border-orange-600'
-              : active
-                ? 'bg-amber-500 text-white border-amber-500 ring-4 ring-orange-100'
-                : 'bg-white text-stone-300 border-stone-200';
-            const labelClass = (done || active) ? 'text-stone-800 font-bold' : 'text-stone-400';
-            return `
-              <div class="flex flex-col items-center flex-1 min-w-0">
-                <div class="w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] transition ${dotClass}">
-                  <i class="fa-solid ${done ? 'fa-check' : st.icon}"></i>
-                </div>
-                <span class="text-[9px] mt-1 text-center leading-tight truncate w-full ${labelClass}">${st.label}</span>
-              </div>`;
+            const dot = done ? 'bg-orange-600 text-white border-orange-600' : active ? 'bg-amber-500 text-white border-amber-500 ring-4 ring-orange-100' : 'bg-white text-stone-300 border-stone-200';
+            return `<div class="flex flex-col items-center flex-1 min-w-0"><div class="w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] ${dot}"><i class="fa-solid ${done ? 'fa-check' : st.icon}"></i></div><span class="text-[9px] mt-1 truncate w-full text-center ${(done || active) ? 'text-stone-800 font-bold' : 'text-stone-400'}">${st.label}</span></div>`;
           }).join('');
 
           const itemsHtml = (o.items && o.items.length > 0)
-            ? o.items.map(it => `
-                <div class="flex justify-between text-[11px] text-stone-600 py-1 border-b border-orange-50 last:border-0">
-                  <span class="truncate pr-2">${it.qty || 1}x ${escapeHtml(it.name || it.product_name || 'Producto')}</span>
-                  <span class="font-bold text-stone-800 shrink-0">$${Number(it.subtotal || 0).toFixed(2)}</span>
-                </div>`).join('')
-            : '<p class="text-[11px] text-stone-400">Detalle sincronizado con Ferretería Castor.</p>';
+            ? o.items.map(it => `<div class="flex justify-between text-[11px] text-stone-600 py-1 border-b border-orange-50 last:border-0"><span class="truncate pr-2">${it.qty || 1}x ${escapeHtml(it.name || it.product_name || 'Producto')}</span><span class="font-bold text-stone-800 shrink-0">$${Number(it.subtotal || 0).toFixed(2)}</span></div>`).join('')
+            : '<p class="text-[11px] text-stone-400">Detalle sincronizado.</p>';
 
           return `
-            <article class="animate-card bg-white rounded-2xl p-3.5 border border-orange-200/70 shadow-xs space-y-3">
+            <article class="animate-card bg-white rounded-2xl p-4 border border-orange-200/70 shadow-xs space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5">
                     <span class="font-black text-stone-900 text-xs">${escapeHtml(o.order_number)}</span>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}">${escapeHtml(o.status_label)}</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge}">${escapeHtml(o.status_label)}</span>
                   </div>
-                  <p class="text-[11px] text-stone-500 mt-0.5 truncate">${escapeHtml(o.title)} • ${escapeHtml(o.created_at)}</p>
+                  <p class="text-[11px] text-stone-500 mt-0.5 truncate">${escapeHtml(o.title)}</p>
                 </div>
                 <span class="font-black text-orange-700 text-sm shrink-0">$${o.total.toFixed(2)}</span>
               </div>
 
-              <!-- Barra de progreso + Flujo visual de 5 pasos -->
               <div class="space-y-2">
                 <div class="w-full h-1.5 bg-orange-100 rounded-full overflow-hidden">
-                  <div class="h-full bg-gradient-to-r from-orange-600 to-amber-500 rounded-full transition-all duration-500" style="width: ${o.progress_pct}%"></div>
+                  <div class="h-full bg-gradient-to-r from-orange-600 to-amber-500 rounded-full" style="width:${o.progress_pct}%"></div>
                 </div>
-                <div class="flex items-start justify-between gap-1 pt-0.5">
-                  ${stepsHtml}
-                </div>
+                <div class="flex items-start justify-between gap-1">${stepsHtml}</div>
               </div>
 
-              <!-- Qué falta -->
               <div class="bg-[#FFFBF5] border border-orange-100 rounded-xl px-3 py-2 text-[11px] text-stone-700 flex items-center gap-2">
-                <i class="fa-solid ${isDelivered ? 'fa-circle-check text-emerald-600' : 'fa-clock text-orange-600'} shrink-0"></i>
+                <i class="fa-solid ${isDel ? 'fa-circle-check text-emerald-600' : 'fa-clock text-orange-600'} shrink-0"></i>
                 <span>${escapeHtml(o.what_is_left)}</span>
               </div>
 
-              <!-- Detalle desplegable interactivo -->
               <details class="group text-xs" ${idx === 0 ? 'open' : ''}>
                 <summary class="cursor-pointer font-bold text-orange-700 flex items-center justify-between py-1 list-none">
-                  <span>Ver detalle y entrega</span>
+                  <span>Detalle (${o.items ? o.items.length : 0})</span>
                   <i class="fa-solid fa-chevron-down text-[10px] transition group-open:rotate-180"></i>
                 </summary>
                 <div class="pt-2 space-y-2 border-t border-orange-100 mt-1">
                   <p class="text-[11px] text-stone-500"><i class="fa-solid fa-location-dot text-orange-600 mr-1"></i>${escapeHtml(o.delivery_address)}</p>
                   <div class="bg-[#FFFBF5] rounded-xl p-2.5 border border-orange-100/80">${itemsHtml}</div>
-                  <button onclick="askCastorAboutOrder('${escapeHtml(o.order_number)}')" class="w-full py-2 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-800 font-bold text-[11px] border border-orange-200 transition active:scale-95">
-                    🦫 Consultar este pedido con Castor
+                  <button onclick="askCastorAboutOrder('${escapeHtml(o.order_number)}')" class="w-full py-2 rounded-xl bg-orange-50 text-orange-800 font-bold text-[11px] border border-orange-200 active:scale-95">
+                    🦫 ¿Duda sobre este pedido?
                   </button>
                 </div>
               </details>
             </article>`;
         }).join('');
-      } catch (e) {
-        console.error('Error loading tracking:', e);
-      }
+      } catch (e) {}
     }
 
     function askCastorAboutOrder(orderNumber) {
       openAssistantModal();
-      const input = document.getElementById('modal-chat-input');
-      input.value = `Estado de mi pedido ${orderNumber}`;
+      document.getElementById('modal-chat-input').value = `Estado de mi pedido ${orderNumber}`;
       submitModalChatMessage();
     }
 
-    // ─── PESTAÑA 3: CARTERA / COMPRAS / VENTAS POR ROL ─────────
+    // ─── CARTERA INDEPENDIENTE (?mode=ledger) ──────────────────
     async function loadLedger(filter = 'all') {
       document.querySelectorAll('.ledger-pill').forEach(btn => {
-        if (btn.dataset.lfilter === filter) {
-          btn.className = 'ledger-pill px-3 py-1 rounded-full font-bold bg-orange-600 text-white whitespace-nowrap';
-        } else {
-          btn.className = 'ledger-pill px-3 py-1 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap';
-        }
+        btn.className = btn.dataset.lfilter === filter
+          ? 'ledger-pill px-3 py-1.5 rounded-full font-bold bg-orange-600 text-white whitespace-nowrap'
+          : 'ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap';
       });
-
       const container = document.getElementById('ledger-list-container');
       try {
         const res = await fetch(`/api/me/ledger?status_filter=${encodeURIComponent(filter)}`, { credentials: 'same-origin' });
         if (res.status === 401) {
-          container.innerHTML = `
-            <div class="bg-white rounded-2xl p-6 border border-orange-200 text-center space-y-2">
-              <div class="w-12 h-12 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center mx-auto text-xl"><i class="fa-solid fa-shield-halved"></i></div>
-              <p class="font-bold text-stone-900 text-sm">Cartera Protegida</p>
-              <p class="text-xs text-stone-500">Para consultar tus compras, ventas o saldos, accede desde el botón oficial en tu chat de WhatsApp.</p>
-            </div>`;
+          container.innerHTML = `<div class="bg-white rounded-2xl p-6 border border-orange-200 text-center space-y-2"><div class="w-12 h-12 rounded-2xl bg-orange-50 text-orange-600 flex items-center justify-center mx-auto text-xl"><i class="fa-solid fa-shield-halved"></i></div><p class="font-bold text-stone-900 text-sm">Cartera Protegida</p><p class="text-xs text-stone-500">Accede desde tu menú de WhatsApp para consultar tu estado.</p></div>`;
           return;
         }
         const json = await res.json();
-        if (!json.success) return;
-
-        // Actualizar etiquetas según rol (Cliente vs Proveedor vs Vendedor)
         const labels = json.labels || {};
-        document.getElementById('ledger-role-tag').innerText = `Rol: ${json.role_label || 'Cliente'}`;
         document.getElementById('ledger-section-title').innerText = labels.section || 'Historial y Cartera';
+        document.getElementById('ledger-role-badge').innerText = json.role_label || 'Cliente';
         if (userProfile) {
-          document.getElementById('ledger-user-name').innerText = `${userProfile.name}${userProfile.company_name ? ' • ' + userProfile.company_name : ''}`;
+          document.getElementById('ledger-user-name').innerText = `${userProfile.name} • ${userProfile.masked_phone}`;
         }
-
         document.getElementById('kpi-label-total').innerText = labels.total || 'Total';
         document.getElementById('kpi-label-paid').innerText = labels.paid || 'Pagado';
         document.getElementById('kpi-label-pending').innerText = labels.pending || 'Pendiente';
-
         const sum = json.summary || {};
         document.getElementById('kpi-val-total').innerText = `$${Number(sum.total_amount || 0).toFixed(2)}`;
         document.getElementById('kpi-val-paid').innerText = `$${Number(sum.paid_amount || 0).toFixed(2)}`;
@@ -1084,33 +818,24 @@
 
         const entries = json.data || [];
         if (entries.length === 0) {
-          container.innerHTML = `
-            <div class="bg-white rounded-2xl p-6 border border-orange-100 text-center text-xs text-stone-500">
-              No hay movimientos en este filtro.
-            </div>`;
+          container.innerHTML = `<div class="bg-white rounded-2xl p-6 border border-orange-100 text-center text-xs text-stone-500">Sin movimientos en este filtro.</div>`;
           return;
         }
-
         container.innerHTML = entries.map(e => {
-          const isDelivered = e.delivery_status === 'delivered';
+          const isDel = e.delivery_status === 'delivered';
           const payBadge = e.payment_status === 'paid'
             ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Pagado</span>'
             : e.payment_status === 'partial'
-              ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Abono parcial</span>'
-              : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">Saldo pendiente</span>';
-
-          const delBadge = isDelivered
+              ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">Parcial</span>'
+              : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">Pendiente</span>';
+          const delBadge = isDel
             ? '<span class="text-[10px] font-bold text-emerald-700"><i class="fa-solid fa-check-double mr-0.5"></i>Entregado</span>'
             : `<span class="text-[10px] font-bold text-orange-700"><i class="fa-solid fa-truck-fast mr-0.5"></i>${escapeHtml(e.delivery_label)}</span>`;
-
           return `
             <div class="animate-card bg-white rounded-2xl p-3.5 border border-orange-100 shadow-2xs space-y-2">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="font-black text-stone-900 text-xs">${escapeHtml(e.reference_number)}</span>
-                    ${payBadge}
-                  </div>
+                  <div class="flex items-center gap-1.5 flex-wrap"><span class="font-black text-stone-900 text-xs">${escapeHtml(e.reference_number)}</span>${payBadge}</div>
                   <p class="text-xs font-semibold text-stone-700 mt-0.5 truncate">${escapeHtml(e.title)}</p>
                   <p class="text-[10px] text-stone-400">${escapeHtml(e.created_at)} • Suc. ${escapeHtml(e.sucursal)}</p>
                 </div>
@@ -1121,124 +846,82 @@
               </div>
               <div class="flex items-center justify-between pt-2 border-t border-orange-50 text-[11px]">
                 ${delBadge}
-                <button onclick="switchTab('tracking')" class="font-bold text-orange-700 hover:underline">Ver seguimiento →</button>
+                <button onclick="switchMode('tracking')" class="font-bold text-orange-700">Ver flujo →</button>
               </div>
             </div>`;
         }).join('');
-      } catch (e) {
-        console.error('Error loading ledger:', e);
-      }
+      } catch (e) {}
     }
 
-    // ─── CARRITO SINCRONIZADO ──────────────────────────────────
+    // ─── CARRITO ───────────────────────────────────────────────
     function updateCartItem(prodId, delta) {
       const prod = productsById[prodId] || (cart[prodId] && cart[prodId].product);
       if (!prod) return;
-
-      const currentQty = cart[prodId] ? cart[prodId].quantity : 0;
-      const newQty = currentQty + delta;
-
-      if (newQty <= 0) {
-        delete cart[prodId];
-      } else {
-        cart[prodId] = { product: prod, quantity: newQty };
-      }
-
+      const newQty = (cart[prodId] ? cart[prodId].quantity : 0) + delta;
+      if (newQty <= 0) delete cart[prodId];
+      else cart[prodId] = { product: prod, quantity: newQty };
       try { localStorage.setItem('castor_cart', JSON.stringify(cart)); } catch (e) {}
-
-      // Actualizar badge puntual en la tarjeta sin re-renderizar toda la lista
       const qtySpan = document.getElementById(`catalog-qty-${prodId}`);
       if (qtySpan) qtySpan.innerText = Math.max(0, newQty);
       const decBtn = document.getElementById(`dec-btn-${prodId}`);
       if (decBtn) decBtn.disabled = (newQty <= 0);
-
       updateCartUI();
     }
 
     function updateCartUI() {
-      let count = 0;
-      let subtotal = 0;
+      let count = 0, subtotal = 0;
+      Object.values(cart).forEach(it => { count += it.quantity; subtotal += it.product.price * it.quantity; });
+      const tax = subtotal * 0.15, total = subtotal + tax;
 
-      Object.values(cart).forEach(it => {
-        count += it.quantity;
-        subtotal += it.product.price * it.quantity;
+      ['cart-badge-catalog', 'cart-badge-bot'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (count > 0) { el.innerText = count; el.classList.remove('hidden'); }
+        else el.classList.add('hidden');
       });
 
-      const tax = subtotal * 0.15;
-      const total = subtotal + tax;
-
-      const badgeCatalog = document.getElementById('cart-badge-catalog');
-      const badgeBot = document.getElementById('cart-badge-bot');
+      const bar = document.getElementById('floating-cart-bar');
+      const bubble = document.getElementById('floating-assistant-bubble');
+      const checkout = document.getElementById('cart-checkout-section');
       if (count > 0) {
-        badgeCatalog.innerText = count;
-        badgeCatalog.classList.remove('hidden');
-        badgeBot.innerText = count;
-        badgeBot.classList.remove('hidden');
-      } else {
-        badgeCatalog.classList.add('hidden');
-        badgeBot.classList.add('hidden');
-      }
-
-      const floatingBar = document.getElementById('floating-cart-bar');
-      const floatingBubble = document.getElementById('floating-assistant-bubble');
-      const checkoutSection = document.getElementById('cart-checkout-section');
-
-      if (count > 0) {
-        floatingBar.classList.remove('hidden');
+        bar.classList.remove('hidden');
         document.getElementById('floating-cart-count').innerText = count;
         document.getElementById('floating-cart-total').innerText = `$${total.toFixed(2)}`;
-        if (floatingBubble) {
-          floatingBubble.classList.remove('bottom-[76px]');
-          floatingBubble.classList.add('bottom-[136px]');
-        }
-        if (checkoutSection) checkoutSection.classList.remove('hidden');
+        bubble.classList.remove('bottom-5'); bubble.classList.add('bottom-20');
+        checkout.classList.remove('hidden');
       } else {
-        floatingBar.classList.add('hidden');
-        if (floatingBubble) {
-          floatingBubble.classList.remove('bottom-[136px]');
-          floatingBubble.classList.add('bottom-[76px]');
-        }
-        if (checkoutSection) checkoutSection.classList.add('hidden');
+        bar.classList.add('hidden');
+        bubble.classList.remove('bottom-20'); bubble.classList.add('bottom-5');
+        checkout.classList.add('hidden');
       }
 
       document.getElementById('cart-drawer-count').innerText = `${count} productos`;
       document.getElementById('cart-summary-subtotal').innerText = `$${subtotal.toFixed(2)}`;
       document.getElementById('cart-summary-tax').innerText = `$${tax.toFixed(2)}`;
       document.getElementById('cart-summary-total').innerText = `$${total.toFixed(2)}`;
-
       renderCartDrawerItems();
     }
 
     function renderCartDrawerItems() {
       const container = document.getElementById('cart-items-container');
       const items = Object.values(cart);
-
       if (items.length === 0) {
-        container.innerHTML = `
-          <div class="text-center py-10">
-            <div class="w-12 h-12 bg-orange-50 text-orange-300 rounded-full flex items-center justify-center mx-auto mb-2 text-xl">
-              <i class="fa-solid fa-cart-shopping"></i>
-            </div>
-            <p class="font-bold text-stone-700 text-xs">Tu carrito está vacío</p>
-            <p class="text-[11px] text-stone-400 mt-0.5">Agrega productos desde la tienda o recomendados por Castor.</p>
-          </div>`;
+        container.innerHTML = `<div class="text-center py-10"><p class="font-bold text-stone-700 text-xs">Tu carrito está vacío</p><p class="text-[11px] text-stone-400 mt-0.5">Agrega productos para empezar.</p></div>`;
         return;
       }
-
       container.innerHTML = items.map(it => `
         <div class="flex items-center justify-between gap-3 pt-3 first:pt-0">
           <div class="flex-1 min-w-0">
             <h4 class="font-bold text-xs text-stone-900 truncate">${escapeHtml(it.product.name)}</h4>
-            <p class="text-[10px] text-orange-700 font-semibold">$${it.product.price.toFixed(2)} c/u • ${escapeHtml(it.product.brand || '')}</p>
+            <p class="text-[10px] text-orange-700 font-semibold">$${it.product.price.toFixed(2)} c/u</p>
           </div>
           <div class="flex items-center bg-[#FFFBF5] rounded-lg p-0.5 border border-orange-200">
-            <button onclick="updateCartItem('${it.product.id}', -1)" class="w-6 h-6 rounded bg-white text-stone-700 flex items-center justify-center text-xs font-bold shadow-2xs active:scale-90">−</button>
+            <button onclick="updateCartItem('${it.product.id}', -1)" class="w-6 h-6 rounded bg-white text-stone-700 text-xs font-bold">−</button>
             <span class="w-6 text-center font-bold text-xs text-stone-800">${it.quantity}</span>
-            <button onclick="updateCartItem('${it.product.id}', 1)" class="w-6 h-6 rounded bg-orange-600 text-white flex items-center justify-center text-xs font-bold shadow-2xs active:scale-90">+</button>
+            <button onclick="updateCartItem('${it.product.id}', 1)" class="w-6 h-6 rounded bg-orange-600 text-white text-xs font-bold">+</button>
           </div>
           <span class="font-black text-xs text-stone-900 w-14 text-right">$${(it.product.price * it.quantity).toFixed(2)}</span>
-        </div>
-      `).join('');
+        </div>`).join('');
     }
 
     function openCartDialog() { updateCartUI(); document.getElementById('cart-dialog').showModal(); }
@@ -1248,51 +931,29 @@
 
     function setDelivery(type) {
       deliveryType = type;
-      const btnPickup = document.getElementById('btn-pickup');
-      const btnDelivery = document.getElementById('btn-delivery');
-      const addressContainer = document.getElementById('address-field-container');
-      if (type === 'pickup') {
-        btnPickup.className = 'py-2 px-2 rounded-xl border border-orange-600 bg-orange-50 text-orange-800 font-bold flex items-center justify-center gap-1.5 transition';
-        btnDelivery.className = 'py-2 px-2 rounded-xl border border-stone-200 bg-white text-stone-600 font-medium flex items-center justify-center gap-1.5 transition';
-        addressContainer.classList.add('hidden');
-      } else {
-        btnDelivery.className = 'py-2 px-2 rounded-xl border border-orange-600 bg-orange-50 text-orange-800 font-bold flex items-center justify-center gap-1.5 transition';
-        btnPickup.className = 'py-2 px-2 rounded-xl border border-stone-200 bg-white text-stone-600 font-medium flex items-center justify-center gap-1.5 transition';
-        addressContainer.classList.remove('hidden');
-      }
+      document.getElementById('btn-pickup').className = type === 'pickup' ? 'py-2 px-2 rounded-xl border border-orange-600 bg-orange-50 text-orange-800 font-bold flex items-center justify-center gap-1.5' : 'py-2 px-2 rounded-xl border border-stone-200 bg-white text-stone-600 font-medium flex items-center justify-center gap-1.5';
+      document.getElementById('btn-delivery').className = type === 'delivery' ? 'py-2 px-2 rounded-xl border border-orange-600 bg-orange-50 text-orange-800 font-bold flex items-center justify-center gap-1.5' : 'py-2 px-2 rounded-xl border border-stone-200 bg-white text-stone-600 font-medium flex items-center justify-center gap-1.5';
+      document.getElementById('address-field-container').classList.toggle('hidden', type !== 'delivery');
     }
 
     async function submitCheckoutOrder() {
       const items = Object.entries(cart).map(([pid, it]) => ({ product_id: pid, quantity: it.quantity }));
-      if (items.length === 0) return alert('Agrega al menos un producto.');
-
+      if (items.length === 0) return;
       const name = document.getElementById('checkout-name').value.trim();
       const phone = document.getElementById('checkout-phone').value.trim();
       const address = document.getElementById('checkout-address').value.trim();
       const paymentMethod = document.getElementById('checkout-payment').value;
-
-      if (!name) return alert('Ingresa tu nombre completo.');
-      if (!phone && !(userProfile && userProfile.authenticated)) return alert('Ingresa tu número de WhatsApp.');
-      if (deliveryType === 'delivery' && !address) return alert('Ingresa tu dirección de entrega.');
+      if (!name) return alert('Ingresa tu nombre.');
+      if (!phone && !(userProfile && userProfile.authenticated)) return alert('Ingresa tu WhatsApp.');
+      if (deliveryType === 'delivery' && !address) return alert('Ingresa tu dirección.');
 
       const btn = document.getElementById('btn-submit-order');
       btn.disabled = true;
-      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Registrando pedido...';
-
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Procesando...';
       try {
         const res = await fetch('/api/catalog/orders', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            customer_name: name,
-            customer_phone: phone || 'session_auth',
-            delivery_type: deliveryType,
-            delivery_address: deliveryType === 'delivery' ? address : null,
-            sucursal: currentSucursal,
-            payment_method: paymentMethod,
-            items
-          })
+          method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ customer_name: name, customer_phone: phone || 'session_auth', delivery_type: deliveryType, delivery_address: deliveryType === 'delivery' ? address : null, sucursal: currentSucursal, payment_method: paymentMethod, items })
         });
         const json = await res.json();
         if (json.success) {
@@ -1300,261 +961,142 @@
           document.getElementById('success-order-amount').innerText = `$${json.data.total.toFixed(2)}`;
           closeCartDialog();
           document.getElementById('order-success-dialog').showModal();
-          cart = {};
-          try { localStorage.removeItem('castor_cart'); } catch (e) {}
+          cart = {}; try { localStorage.removeItem('castor_cart'); } catch (e) {}
           updateCartUI();
           resetAndFetchProducts();
-        } else {
-          alert(json.message || 'No se pudo procesar el pedido.');
-        }
-      } catch (err) {
-        alert('Error de conexión al enviar el pedido.');
-      } finally {
+        } else alert(json.message || 'Error al crear pedido.');
+      } catch (e) { alert('Error de conexión.'); } finally {
         btn.disabled = false;
-        btn.innerHTML = '<i class="fa-solid fa-check"></i> Confirmar Pedido y Enviar a WhatsApp';
+        btn.innerHTML = '<i class="fa-solid fa-check"></i><span>Confirmar Pedido</span>';
       }
     }
 
-    function viewOrderInTracking() {
-      document.getElementById('order-success-dialog').close();
-      switchMode('catalog');
-      switchTab('tracking');
-    }
+    function openTrackingAfterOrder() { document.getElementById('order-success-dialog').close(); switchMode('tracking'); }
+    function closeSuccessModal() { document.getElementById('order-success-dialog').close(); }
 
-    function closeSuccessModal() {
-      document.getElementById('order-success-dialog').close();
-    }
-
-    // ─── CHAT MULTIMODAL ASISTENTE CASTOR ──────────────────────
+    // ─── CHAT MULTIMODAL ───────────────────────────────────────
     function sendQuickQuery(text) {
       const low = (text || '').toLowerCase();
-      if (low.includes('ver tienda') || low.includes('ver catálogo') || low.includes('ver catalogo')) {
-        switchMode('catalog');
-        return;
-      }
+      if (low.includes('ver tienda') || low.includes('ver catálogo')) { switchMode('catalog'); return; }
       document.getElementById('chat-text-input').value = text;
       submitChatMessage();
     }
-
     function addFromChat(prodId, btnEl) {
       updateCartItem(prodId, 1);
       if (btnEl) {
         const orig = btnEl.innerHTML;
         btnEl.innerHTML = '<i class="fa-solid fa-check"></i> Agregado';
         btnEl.classList.add('bg-emerald-600');
-        setTimeout(() => {
-          btnEl.innerHTML = orig;
-          btnEl.classList.remove('bg-emerald-600');
-        }, 1200);
+        setTimeout(() => { btnEl.innerHTML = orig; btnEl.classList.remove('bg-emerald-600'); }, 1200);
       }
     }
-
     function buildCompactCarouselHtml(products) {
       if (!products || products.length === 0) return '';
       products.forEach(p => { productsById[p.id] = p; });
-      return `
-        <div class="mt-2 pt-2 border-t border-orange-100">
-          <div class="carousel-container no-scrollbar py-0.5">
-            ${products.map(p => `
-              <div class="carousel-item bg-[#FFFBF5] border border-orange-200/80 rounded-xl p-2 flex flex-col justify-between shadow-2xs">
-                <div class="relative w-full h-16 bg-white rounded-lg overflow-hidden border border-orange-100 mb-1.5 flex items-center justify-center">
-                  <img src="${p.image_url}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover" onerror="this.src='https://images.unsplash.com/photo-1504148455328-c376907d081c?w=400&auto=format&fit=crop&q=80'">
-                  ${p.ranking_badge ? `<span class="absolute top-0.5 left-0.5 bg-orange-600/95 text-white font-extrabold text-[8px] px-1 py-0.5 rounded leading-none">${p.ranking_badge}</span>` : ''}
-                </div>
-                <div>
-                  <span class="text-[8px] font-bold text-orange-700 uppercase block leading-none">${escapeHtml(p.brand)}</span>
-                  <h5 class="font-bold text-stone-900 text-[11px] leading-snug line-clamp-2 mt-0.5">${escapeHtml(p.name)}</h5>
-                  <div class="flex items-center justify-between mt-1">
-                    <span class="font-black text-stone-900 text-xs">$${p.price.toFixed(2)}</span>
-                    <span class="text-[9px] text-amber-500 font-bold">⭐ ${p.rating}</span>
-                  </div>
-                </div>
-                <button onclick="addFromChat('${p.id}', this)" class="mt-1.5 w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-1 rounded-lg text-[10px] active:scale-95 transition flex items-center justify-center gap-1">
-                  <i class="fa-solid fa-plus text-[9px]"></i> Agregar
-                </button>
-              </div>
-            `).join('')}
+      return `<div class="mt-2 pt-2 border-t border-orange-100"><div class="carousel-container no-scrollbar py-0.5">${products.map(p => `
+        <div class="carousel-item bg-[#FFFBF5] border border-orange-200/80 rounded-xl p-2 flex flex-col justify-between">
+          <div class="relative w-full h-16 bg-white rounded-lg overflow-hidden border border-orange-100 mb-1.5">
+            <img src="${p.image_url}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover" onerror="this.src='https://images.unsplash.com/photo-1504148455328-c376907d081c?w=400&auto=format&fit=crop&q=80'">
           </div>
-        </div>`;
+          <div>
+            <span class="text-[8px] font-bold text-orange-700 uppercase block leading-none">${escapeHtml(p.brand)}</span>
+            <h5 class="font-bold text-stone-900 text-[11px] leading-snug line-clamp-2 mt-0.5">${escapeHtml(p.name)}</h5>
+            <div class="flex items-center justify-between mt-1"><span class="font-black text-stone-900 text-xs">$${p.price.toFixed(2)}</span><span class="text-[9px] text-amber-500 font-bold">⭐ ${p.rating}</span></div>
+          </div>
+          <button onclick="addFromChat('${p.id}', this)" class="mt-1.5 w-full bg-orange-600 text-white font-bold py-1 rounded-lg text-[10px] active:scale-95">+ Agregar</button>
+        </div>`).join('')}</div></div>`;
     }
-
     async function submitChatMessage() {
       const input = document.getElementById('chat-text-input');
       const text = input.value.trim();
       const hasImage = selectedImageBase64 !== null;
       if (!text && !hasImage) return;
       input.value = '';
-
       appendUserMessage(text, selectedImageBase64, null);
       const sentImage = selectedImageBase64;
       clearSelectedImage();
-
       const typingId = appendBotTypingIndicator();
       try {
-        const res = await fetch('/api/catalog/assistant/chat', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, message_type: sentImage ? 'image' : 'text', image_url: sentImage })
-        });
+        const res = await fetch('/api/catalog/assistant/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, message_type: sentImage ? 'image' : 'text', image_url: sentImage }) });
         const json = await res.json();
         removeTypingIndicator(typingId);
         if (json.success) appendBotResponse(json.data.reply, json.data.products, json.data.chips);
-      } catch (err) {
-        removeTypingIndicator(typingId);
-      }
+      } catch (e) { removeTypingIndicator(typingId); }
     }
-
-    function appendUserMessage(text, imageBase64, audioDuration) {
-      const container = document.getElementById('chat-messages-container');
-      const msgDiv = document.createElement('div');
-      msgDiv.className = 'flex items-start justify-end gap-2 max-w-[92%] ml-auto';
+    function appendUserMessage(text, img, dur) {
+      const c = document.getElementById('chat-messages-container');
+      const d = document.createElement('div');
+      d.className = 'flex items-start justify-end gap-2 max-w-[92%] ml-auto';
       let inner = '';
-      if (imageBase64) inner += `<img src="${imageBase64}" class="w-44 h-28 object-cover rounded-xl mb-1.5 border border-white/30">`;
-      if (audioDuration) inner += `<div class="flex items-center gap-2 py-0.5"><i class="fa-solid fa-play text-xs"></i><span class="text-[11px]">Nota de voz • ${audioDuration}s</span></div>`;
+      if (img) inner += `<img src="${img}" class="w-44 h-28 object-cover rounded-xl mb-1.5">`;
+      if (dur) inner += `<div class="flex items-center gap-2"><i class="fa-solid fa-play text-xs"></i><span class="text-[11px]">Audio • ${dur}s</span></div>`;
       if (text) inner += `<p class="leading-relaxed">${escapeHtml(text)}</p>`;
-      msgDiv.innerHTML = `<div class="space-y-1 text-right"><div class="bg-orange-600 text-white p-3 rounded-2xl rounded-tr-xs shadow-xs text-xs inline-block text-left">${inner}</div><span class="text-[10px] text-stone-400 block pr-1">Tú • Ahora</span></div>`;
-      container.appendChild(msgDiv);
-      container.scrollTop = container.scrollHeight;
+      d.innerHTML = `<div class="space-y-1 text-right"><div class="bg-orange-600 text-white p-3 rounded-2xl rounded-tr-xs text-xs inline-block text-left">${inner}</div><span class="text-[10px] text-stone-400 block pr-1">Tú • Ahora</span></div>`;
+      c.appendChild(d); c.scrollTop = c.scrollHeight;
     }
-
     function appendBotTypingIndicator() {
-      const container = document.getElementById('chat-messages-container');
-      const div = document.createElement('div');
-      const id = 'typing-' + Date.now();
-      div.id = id;
-      div.className = 'flex items-center gap-2';
-      div.innerHTML = `<div class="w-7 h-7 rounded-xl bg-orange-600 text-white flex items-center justify-center text-xs">🦫</div><div class="bg-white px-3 py-2 rounded-2xl border border-orange-100 flex gap-1"><span class="w-1.5 h-1.5 rounded-full bg-orange-500 animate-bounce"></span><span class="w-1.5 h-1.5 rounded-full bg-orange-500 animate-bounce" style="animation-delay:.2s"></span><span class="w-1.5 h-1.5 rounded-full bg-orange-500 animate-bounce" style="animation-delay:.4s"></span></div>`;
-      container.appendChild(div);
-      container.scrollTop = container.scrollHeight;
-      return id;
+      const c = document.getElementById('chat-messages-container');
+      const d = document.createElement('div');
+      const id = 'typing-' + Date.now(); d.id = id; d.className = 'flex items-center gap-2';
+      d.innerHTML = `<div class="w-7 h-7 rounded-xl bg-orange-600 text-white flex items-center justify-center text-xs">🦫</div><div class="bg-white px-3 py-2 rounded-2xl border border-orange-100 flex gap-1"><span class="w-1.5 h-1.5 rounded-full bg-orange-500 animate-bounce"></span><span class="w-1.5 h-1.5 rounded-full bg-orange-500 animate-bounce" style="animation-delay:.2s"></span><span class="w-1.5 h-1.5 rounded-full bg-orange-500 animate-bounce" style="animation-delay:.4s"></span></div>`;
+      c.appendChild(d); c.scrollTop = c.scrollHeight; return id;
     }
-
-    function removeTypingIndicator(id) {
-      const el = document.getElementById(id);
-      if (el) el.remove();
-    }
-
+    function removeTypingIndicator(id) { const el = document.getElementById(id); if (el) el.remove(); }
     function appendBotResponse(replyText, products, chips) {
-      const container = document.getElementById('chat-messages-container');
-      const botDiv = document.createElement('div');
-      botDiv.className = 'flex items-start gap-2 max-w-[96%]';
-      const formattedReply = replyText.replace(/\*([^\*]+)\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
-      const carouselHtml = buildCompactCarouselHtml(products);
-
-      botDiv.innerHTML = `
-        <div class="w-7 h-7 rounded-xl bg-orange-600 text-white flex items-center justify-center shrink-0 shadow-xs text-xs">🦫</div>
-        <div class="space-y-1 flex-1 min-w-0">
-          <div class="bg-white p-3 rounded-2xl rounded-tl-xs shadow-xs border border-orange-100 text-xs text-stone-800 leading-relaxed">
-            <div>${formattedReply}</div>
-            ${carouselHtml}
-          </div>
-          <span class="text-[10px] text-stone-400 pl-1">Ahora</span>
-        </div>`;
-      container.appendChild(botDiv);
-
+      const c = document.getElementById('chat-messages-container');
+      const d = document.createElement('div'); d.className = 'flex items-start gap-2 max-w-[96%]';
+      const formatted = replyText.replace(/\*([^\*]+)\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+      d.innerHTML = `<div class="w-7 h-7 rounded-xl bg-orange-600 text-white flex items-center justify-center shrink-0 text-xs">🦫</div><div class="space-y-1 flex-1 min-w-0"><div class="bg-white p-3 rounded-2xl rounded-tl-xs border border-orange-100 text-xs text-stone-800 leading-relaxed"><div>${formatted}</div>${buildCompactCarouselHtml(products)}</div><span class="text-[10px] text-stone-400 pl-1">Ahora</span></div>`;
+      c.appendChild(d);
       if (chips && chips.length > 0) {
-        const chipsDiv = document.createElement('div');
-        chipsDiv.className = 'flex flex-wrap gap-1.5 pt-0.5 pl-9';
-        chipsDiv.innerHTML = chips.map(c => `<button onclick="sendQuickQuery('${escapeHtml(c)}')" class="px-2.5 py-1 rounded-full bg-white border border-orange-200 text-orange-800 text-[11px] font-bold shadow-2xs hover:bg-orange-50 active:scale-95 transition whitespace-nowrap">${escapeHtml(c)}</button>`).join('');
-        container.appendChild(chipsDiv);
+        const cd = document.createElement('div'); cd.className = 'flex flex-wrap gap-1.5 pt-0.5 pl-9';
+        cd.innerHTML = chips.map(ch => `<button onclick="sendQuickQuery('${escapeHtml(ch)}')" class="px-2.5 py-1 rounded-full bg-white border border-orange-200 text-orange-800 text-[11px] font-bold whitespace-nowrap">${escapeHtml(ch)}</button>`).join('');
+        c.appendChild(cd);
       }
-      container.scrollTop = container.scrollHeight;
+      c.scrollTop = c.scrollHeight;
     }
-
     async function submitModalChatMessage() {
       const input = document.getElementById('modal-chat-input');
-      const text = input.value.trim();
-      if (!text) return;
-      input.value = '';
-
-      const container = document.getElementById('modal-chat-messages');
-      const userDiv = document.createElement('div');
-      userDiv.className = 'text-right';
-      userDiv.innerHTML = `<span class="bg-orange-600 text-white px-3 py-2 rounded-2xl rounded-tr-xs text-xs inline-block">${escapeHtml(text)}</span>`;
-      container.appendChild(userDiv);
-
+      const text = input.value.trim(); if (!text) return; input.value = '';
+      const c = document.getElementById('modal-chat-messages');
+      const u = document.createElement('div'); u.className = 'text-right';
+      u.innerHTML = `<span class="bg-orange-600 text-white px-3 py-2 rounded-2xl rounded-tr-xs text-xs inline-block">${escapeHtml(text)}</span>`;
+      c.appendChild(u);
       try {
-        const res = await fetch('/api/catalog/assistant/chat', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, message_type: 'text' })
-        });
+        const res = await fetch('/api/catalog/assistant/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: text, message_type: 'text' }) });
         const json = await res.json();
         if (json.success) {
-          const botDiv = document.createElement('div');
-          botDiv.className = 'bg-white p-3 rounded-2xl rounded-tl-xs border border-orange-100 text-xs leading-relaxed';
-          const formatted = json.data.reply.replace(/\*([^\*]+)\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
-          botDiv.innerHTML = `<div>${formatted}</div>${buildCompactCarouselHtml(json.data.products)}`;
-          container.appendChild(botDiv);
+          const b = document.createElement('div'); b.className = 'bg-white p-3 rounded-2xl rounded-tl-xs border border-orange-100 text-xs leading-relaxed';
+          b.innerHTML = `<div>${json.data.reply.replace(/\*([^\*]+)\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>')}</div>${buildCompactCarouselHtml(json.data.products)}`;
+          c.appendChild(b);
         }
       } catch (e) {}
-      container.scrollTop = container.scrollHeight;
+      c.scrollTop = c.scrollHeight;
     }
-
-    // Multimodal Audio / Cámara
     function handleImageSelected(event) {
-      const file = event.target.files[0];
-      if (!file) return;
+      const file = event.target.files[0]; if (!file) return;
       const reader = new FileReader();
-      reader.onload = (e) => {
-        selectedImageBase64 = e.target.result;
-        document.getElementById('image-preview-thumb').src = selectedImageBase64;
-        document.getElementById('image-preview-bar').classList.remove('hidden');
-      };
+      reader.onload = (e) => { selectedImageBase64 = e.target.result; document.getElementById('image-preview-thumb').src = selectedImageBase64; document.getElementById('image-preview-bar').classList.remove('hidden'); };
       reader.readAsDataURL(file);
     }
-
-    function clearSelectedImage() {
-      selectedImageBase64 = null;
-      document.getElementById('camera-file-input').value = '';
-      document.getElementById('image-preview-bar').classList.add('hidden');
-    }
-
-    function toggleAudioRecording() {
-      const bar = document.getElementById('audio-recording-bar');
-      if (bar.classList.contains('hidden')) startAudioRecording();
-      else cancelAudioRecording();
-    }
-
+    function clearSelectedImage() { selectedImageBase64 = null; document.getElementById('camera-file-input').value = ''; document.getElementById('image-preview-bar').classList.add('hidden'); }
+    function toggleAudioRecording() { const b = document.getElementById('audio-recording-bar'); if (b.classList.contains('hidden')) startAudioRecording(); else cancelAudioRecording(); }
     function startAudioRecording() {
       document.getElementById('audio-recording-bar').classList.remove('hidden');
-      recordingSeconds = 0;
-      document.getElementById('recording-timer').innerText = '0:00';
-      recordingInterval = setInterval(() => {
-        recordingSeconds++;
-        const mins = Math.floor(recordingSeconds / 60);
-        const secs = recordingSeconds % 60;
-        document.getElementById('recording-timer').innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-      }, 1000);
+      recordingSeconds = 0; document.getElementById('recording-timer').innerText = '0:00';
+      recordingInterval = setInterval(() => { recordingSeconds++; const m = Math.floor(recordingSeconds / 60), s = recordingSeconds % 60; document.getElementById('recording-timer').innerText = `${m}:${s < 10 ? '0' : ''}${s}`; }, 1000);
     }
-
-    function cancelAudioRecording() {
-      clearInterval(recordingInterval);
-      document.getElementById('audio-recording-bar').classList.add('hidden');
-    }
-
+    function cancelAudioRecording() { clearInterval(recordingInterval); document.getElementById('audio-recording-bar').classList.add('hidden'); }
     async function sendAudioRecording() {
-      const duration = recordingSeconds || 4;
-      cancelAudioRecording();
-      appendUserMessage('', null, duration);
-      const typingId = appendBotTypingIndicator();
+      const dur = recordingSeconds || 4; cancelAudioRecording();
+      appendUserMessage('', null, dur);
+      const tid = appendBotTypingIndicator();
       try {
-        const res = await fetch('/api/catalog/assistant/chat', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: 'Nota de voz solicitando asesoría', message_type: 'audio', audio_duration: duration })
-        });
-        const json = await res.json();
-        removeTypingIndicator(typingId);
+        const res = await fetch('/api/catalog/assistant/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Nota de voz solicitando asesoría', message_type: 'audio', audio_duration: dur }) });
+        const json = await res.json(); removeTypingIndicator(tid);
         if (json.success) appendBotResponse(json.data.reply, json.data.products, json.data.chips);
-      } catch (err) {
-        removeTypingIndicator(typingId);
-      }
+      } catch (e) { removeTypingIndicator(tid); }
     }
-
     function escapeHtml(str) {
       if (!str) return '';
       return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");

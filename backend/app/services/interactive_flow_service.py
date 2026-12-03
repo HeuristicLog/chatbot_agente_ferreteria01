@@ -858,32 +858,62 @@ async def _send_meta_welcome_template(phone: str, phone_number_id: Optional[str]
     return False
 
 async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone_number_id: Optional[str] = None):
-    """Menú de bienvenida 1-toque sin imágenes: abre Tienda o Asistente directo en Webview sin enviar mensajes extra."""
-    import os
+    """Menú interactivo de 5 opciones adaptado automáticamente al rol detectado en BD (Cliente vs Proveedor)."""
     await _record_prev_menu(phone, "menu_inicio")
     clean_p = phone.replace("+", "").replace(" ", "").strip()
-    ngrok_url = os.getenv("CATALOG_BASE_URL", "https://usable-thorn-kabob.ngrok-free.dev")
-    
-    # 1. Intentar plantilla oficial sin imágenes con 3 botones apilados (Asesor + Abrir tienda URL + Abrir asistente URL)
-    sent = await _send_meta_welcome_template(clean_p, phone_number_id=phone_number_id)
-    if sent:
-        await _save_db_message(clean_p, "Hola, soy Castor 🦫, ¿en qué te puedo ayudar?")
-        return
 
-    # 2. Fallback limpio en 1 sola burbuja con las 3 opciones mientras Meta aprueba menu_castor_directo_v2
-    clean_name = f" {name}" if name else ""
+    # Detectar rol automáticamente por número en PostgreSQL (si no existe como proveedor -> Cliente)
+    role = "client"
+    display_name = name
+    try:
+        from app.services import webview_auth_service as wv_auth
+        from app.db.session import async_session
+        async with async_session() as db:
+            profile = await wv_auth.lookup_contact_profile(db, clean_p)
+            role = profile.get("role", "client")
+            if not display_name and profile.get("name") and profile.get("name") not in ("Cliente Castor", "Invitado Castor"):
+                display_name = profile["name"].split()[0]
+    except Exception as role_err:
+        logger.debug(f"Error detectando rol en send_welcome_menu: {role_err}")
+
+    is_supplier = (role == "supplier")
+    clean_name = f" {display_name}" if display_name else ""
     body = f"Hola{clean_name}, soy *Castor* 🦫, ¿en qué te puedo ayudar?"
-    buttons = [
-        {"id": "flow_asesor",    "title": "👨‍💼 Asesor sucursal"},
-        {"id": "flow_catalogo",  "title": "🛍️ Abrir tienda"},
-        {"id": "flow_asistente", "title": "🦫 Abrir asistente"}
+
+    account_rows = (
+        [
+            {"id": "flow_seguimiento", "title": "🚚 Seguimiento entregas", "description": "Estado paso a paso de tus entregas en bodega"},
+            {"id": "flow_cartera",     "title": "💼 Mis ventas y cartera", "description": "Ventas a Castor, cobros y saldos pendientes"},
+        ]
+        if is_supplier
+        else [
+            {"id": "flow_seguimiento", "title": "📦 Seguimiento pedido",   "description": "Estado paso a paso de tus pedidos activos"},
+            {"id": "flow_cartera",     "title": "💳 Mis compras y cartera","description": "Historial de compras, pagos y entregas"},
+        ]
+    )
+
+    sections = [
+        {
+            "title": "Atención y Tienda",
+            "rows": [
+                {"id": "flow_asesor",    "title": "👨‍💼 Asesor de sucursal", "description": "Atención humana directa en WhatsApp"},
+                {"id": "flow_catalogo",  "title": "🛍️ Abrir tienda",        "description": "Catálogo móvil, marcas y carrito"},
+                {"id": "flow_asistente", "title": "🦫 Abrir asistente",     "description": "Asesoría IA por texto, audio o foto"},
+            ]
+        },
+        {
+            "title": "Mi Cuenta (Proveedor)" if is_supplier else "Mi Cuenta (Cliente)",
+            "rows": account_rows
+        }
     ]
-    await _send_buttons(
-        phone=phone,
+
+    await _send_list(
+        phone=clean_p,
         body=body,
-        buttons=buttons,
+        button_text="Ver opciones ☰",
+        sections=sections,
         header="🛠️ Ferretería Castor",
-        footer="Toca una opción para continuar",
+        footer="Perfil: Proveedor" if is_supplier else "Toca para ver las 5 opciones",
         internal_key=internal_key,
         phone_number_id=phone_number_id
     )
@@ -927,8 +957,9 @@ async def send_catalog_in_app(
     clean_p = phone.replace("+", "").replace(" ", "").strip()
     ngrok_url = os.getenv("CATALOG_BASE_URL", "https://usable-thorn-kabob.ngrok-free.dev")
     
-    # Generar token opaco en Redis para ocultar el teléfono en la URL
+    # Generar token opaco cifrado (un solo uso) y detectar rol en BD
     token_param = ""
+    role = "client"
     try:
         import redis.asyncio as aioredis
         from app.services import webview_auth_service as wv_auth
@@ -936,6 +967,8 @@ async def send_catalog_in_app(
         r_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
         rc = aioredis.from_url(r_url)
         async with async_session() as db:
+            profile = await wv_auth.lookup_contact_profile(db, clean_p, default_sucursal=sucursal or "Centro")
+            role = profile.get("role", "client")
             tok = await wv_auth.create_webview_token(rc, phone=clean_p, sucursal=sucursal or "Centro", db=db, one_time=True)
         await rc.aclose()
         token_param = f"&t={tok}"
@@ -948,6 +981,20 @@ async def send_catalog_in_app(
     if mode == "bot":
         body = "🦫 *Asistente Castor*\nToca abajo para abrir el chat 👇"
         button_text = "Abrir Asistente 🦫"
+    elif mode == "tracking":
+        if role == "supplier":
+            body = "🚚 *Seguimiento de Entregas*\nRevisa el estado de tus despachos a bodega 👇"
+            button_text = "Ver Entregas 🚚"
+        else:
+            body = "📦 *Seguimiento de Pedido*\nMira el avance paso a paso de tu compra 👇"
+            button_text = "Ver Seguimiento 📦"
+    elif mode == "ledger":
+        if role == "supplier":
+            body = "💼 *Mis Ventas y Cartera*\nConsulta tus ventas, cobros y saldos 👇"
+            button_text = "Ver Ventas 💼"
+        else:
+            body = "💳 *Mis Compras y Cartera*\nConsulta tus compras, pagos y entregas 👇"
+            button_text = "Ver Cartera 💳"
     else:
         body = "🛠️ *Tienda Ferretería Castor*\nToca abajo para ver los productos 👇"
         button_text = "Abrir Tienda 🛍️"
