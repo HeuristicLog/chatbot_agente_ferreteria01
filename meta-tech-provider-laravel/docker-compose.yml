@@ -1,0 +1,46 @@
+services:
+  tp-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: meta-tp-laravel-app
+    ports:
+      - "8095:8000"
+    env_file:
+      - .env
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      - tp-postgres
+      - tp-redis
+    command: php artisan serve --host=0.0.0.0 --port=8000
+
+  tp-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: meta-tp-laravel-worker
+    env_file:
+      - .env
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      - tp-postgres
+      - tp-redis
+    command: php artisan queue:work redis --queue=meta-webhooks,default --tries=3 --timeout=30
+
+  tp-postgres:
+    image: postgres:15-alpine
+    container_name: meta-tp-postgres
+    environment:
+      POSTGRES_DB: meta_tech_provider
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_seguro
+    ports:
+      - "5438:5432"
+
+  tp-redis:
+    image: redis:7-alpine
+    container_name: meta-tp-redis
+    ports:
+      - "6385:6379"
