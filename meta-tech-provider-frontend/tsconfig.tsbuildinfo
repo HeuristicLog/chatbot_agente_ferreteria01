@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/theme.ts","./src/vite-env.d.ts","./src/api/client.ts","./src/components/channelstab.tsx","./src/components/companyconfigtab.tsx","./src/components/loginview.tsx","./src/components/messagingmonitortab.tsx","./src/components/metarequirementstab.tsx","./src/components/templatestab.tsx"],"version":"5.8.3"}

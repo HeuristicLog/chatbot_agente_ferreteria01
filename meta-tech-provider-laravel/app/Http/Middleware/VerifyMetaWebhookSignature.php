@@ -2,40 +2,55 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\CompanyMetaConfig;
+use App\Support\ApiResponse;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 class VerifyMetaWebhookSignature
 {
-    /**
-     * Valida la firma criptografica X-Hub-Signature-256 enviada por Meta
-     * usando el cuerpo crudo (raw body) + App Secret + hash_equals().
-     */
     public function handle(Request $request, Closure $next): Response
     {
-        $signatureHeader = $request->header('X-Hub-Signature-256');
-        $appSecret = (string) config('meta.app_secret');
-
-        if (empty($appSecret)) {
-            Log::error('META_APP_SECRET no configurado para verificar firma de webhook.');
-            return response()->json(['error' => 'Webhook secret not configured'], 500);
-        }
-
+        $signatureHeader = $request->header('X-Hub-Signature-256', '');
         if (!$signatureHeader || !str_starts_with($signatureHeader, 'sha256=')) {
-            Log::warning('Webhook rechazado: falta header X-Hub-Signature-256.');
-            return response()->json(['error' => 'Missing signature'], 403);
+            return ApiResponse::error(
+                'WEBHOOK_SIGNATURE_MISSING',
+                'auth',
+                'Cabecera X-Hub-Signature-256 ausente o mal formada.',
+                403,
+                'Solo Meta puede invocar este endpoint firmando el cuerpo con App Secret.'
+            );
         }
 
         $rawBody = $request->getContent();
-        $expectedSignature = 'sha256=' . hash_hmac('sha256', $rawBody, $appSecret);
 
-        if (!hash_equals($expectedSignature, $signatureHeader)) {
-            Log::warning('Webhook rechazado: firma X-Hub-Signature-256 invalida.');
-            return response()->json(['error' => 'Invalid signature'], 403);
+        // Validar contra cualquier App Secret configurado por empresa (o fallback global .env)
+        $secrets = CompanyMetaConfig::whereNotNull('app_secret')
+            ->get()
+            ->map(fn (CompanyMetaConfig $c) => $c->app_secret)
+            ->filter()
+            ->values()
+            ->all();
+
+        $fallbackSecret = config('meta.app_secret');
+        if ($fallbackSecret) {
+            $secrets[] = $fallbackSecret;
         }
 
-        return $next($request);
+        foreach (array_unique($secrets) as $secret) {
+            $expected = 'sha256=' . hash_hmac('sha256', $rawBody, $secret);
+            if (hash_equals($expected, $signatureHeader)) {
+                return $next($request);
+            }
+        }
+
+        return ApiResponse::error(
+            'WEBHOOK_SIGNATURE_INVALID',
+            'auth',
+            'Firma HMAC-SHA256 del Webhook inválida.',
+            403,
+            'Verifica que el App Secret configurado en la empresa coincida con el de Meta for Developers.'
+        );
     }
 }

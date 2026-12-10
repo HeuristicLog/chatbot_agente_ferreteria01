@@ -10,20 +10,22 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
+/**
+ * Worker de cola nativa de Laravel en PostgreSQL (SIN Redis).
+ * Soporta tanto Cloud API (`messages`) como Coexistencia (`smb_message_echoes`, `smb_app_state_sync`, `history`).
+ */
 class ProcessMetaWebhookJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 3;
+    public array $backoff = [5, 15, 60];
 
-    public function __construct(public array $payload)
+    public function __construct(public readonly array $payload)
     {
         $this->onQueue('meta-webhooks');
     }
 
-    /**
-     * Dispatcher por change.field preparado para Coexistencia sin refactorizar.
-     */
     public function handle(): void
     {
         foreach ($this->payload['entry'] ?? [] as $entry) {
@@ -34,80 +36,100 @@ class ProcessMetaWebhookJob implements ShouldQueue
                 $value = $change['value'] ?? [];
 
                 match ($field) {
-                    'messages'           => $this->handleMessagesField($wabaId, $value),
-                    // Hooks listos para Fase 2 (Coexistencia):
-                    'smb_message_echoes' => $this->handleFutureCoexistenceField('smb_message_echoes', $wabaId, $value),
-                    'smb_app_state_sync' => $this->handleFutureCoexistenceField('smb_app_state_sync', $wabaId, $value),
-                    'history'            => $this->handleFutureCoexistenceField('history', $wabaId, $value),
-                    'account_update'     => Log::info('Meta account_update recibido', ['waba_id' => $wabaId, 'value' => $value]),
-                    default              => Log::debug("Campo webhook no manejado: {$field}", ['waba_id' => $wabaId]),
+                    'messages' => $this->handleMessages($wabaId, $value),
+                    'smb_message_echoes' => $this->handleCoexistenceEchoes($wabaId, $value),
+                    'smb_app_state_sync' => $this->handleCoexistenceStateSync($wabaId, $value),
+                    'history' => $this->handleCoexistenceHistory($wabaId, $value),
+                    default => Log::info("Meta Webhook campo no manejado: {$field}", ['waba_id' => $wabaId]),
                 };
             }
         }
     }
 
-    private function handleMessagesField(?string $wabaId, array $value): void
+    private function handleMessages(?string $wabaId, array $value): void
     {
         $phoneNumberId = $value['metadata']['phone_number_id'] ?? null;
 
-        // 1. Mensajes entrantes con idempotencia estricta por wamid
-        foreach ($value['messages'] ?? [] as $msg) {
-            $wamid = $msg['id'] ?? null;
-            if ($wamid && WhatsappWebhookEvent::where('wamid', $wamid)->exists()) {
-                Log::info("Evento duplicado ignorado por idempotencia: {$wamid}");
+        foreach ($value['messages'] ?? [] as $message) {
+            $wamid = $message['id'] ?? null;
+            if (!$wamid) {
                 continue;
             }
 
-            $body = $msg['text']['body']
-                ?? $msg['button']['text']
-                ?? $msg['interactive']['button_reply']['title']
-                ?? $msg['interactive']['list_reply']['title']
-                ?? ('[' . ($msg['type'] ?? 'media') . ']');
+            // Idempotencia estricta por wamid en PostgreSQL
+            $event = WhatsappWebhookEvent::firstOrCreate(
+                ['wamid' => $wamid],
+                [
+                    'waba_id' => $wabaId,
+                    'phone_number_id' => $phoneNumberId,
+                    'field' => 'messages',
+                    'event_type' => $message['type'] ?? 'text',
+                    'from_number' => $message['from'] ?? null,
+                    'status' => 'received',
+                    'payload' => $message,
+                    'processed_at' => now(),
+                ]
+            );
 
-            WhatsappWebhookEvent::create([
-                'wamid'           => $wamid,
-                'waba_id'         => $wabaId,
-                'phone_number_id' => $phoneNumberId,
-                'field'           => 'messages',
-                'direction'       => 'inbound',
-                'contact_phone'   => $msg['from'] ?? null,
-                'message_body'    => $body,
-                'delivery_status' => 'received',
-                'raw_payload'     => $msg,
-            ]);
+            if ($event->wasRecentlyCreated) {
+                Log::info('Meta Webhook mensaje entrante procesado (cola PostgreSQL)', [
+                    'wamid' => $wamid,
+                    'from' => $message['from'] ?? null,
+                    'phone_number_id' => $phoneNumberId,
+                ]);
+            }
         }
 
-        // 2. Actualizaciones de estado (sent, delivered, read, failed)
-        foreach ($value['statuses'] ?? [] as $st) {
-            $wamid = $st['id'] ?? null;
-            $status = $st['status'] ?? null;
+        foreach ($value['statuses'] ?? [] as $statusObj) {
+            $wamid = $statusObj['id'] ?? null;
+            $status = $statusObj['status'] ?? null;
             if (!$wamid || !$status) {
                 continue;
             }
 
-            $existing = WhatsappWebhookEvent::where('wamid', $wamid)->first();
-            if ($existing) {
-                $existing->update(['delivery_status' => $status]);
-            } else {
-                WhatsappWebhookEvent::create([
-                    'wamid'           => $wamid,
-                    'waba_id'         => $wabaId,
+            WhatsappWebhookEvent::updateOrCreate(
+                ['wamid' => $wamid],
+                [
+                    'waba_id' => $wabaId,
                     'phone_number_id' => $phoneNumberId,
-                    'field'           => 'messages',
-                    'direction'       => 'status',
-                    'contact_phone'   => $st['recipient_id'] ?? null,
-                    'delivery_status' => $status,
-                    'raw_payload'     => $st,
-                ]);
-            }
+                    'field' => 'messages',
+                    'event_type' => 'status',
+                    'status' => $status,
+                    'payload' => $statusObj,
+                    'processed_at' => now(),
+                ]
+            );
         }
     }
 
-    private function handleFutureCoexistenceField(string $field, ?string $wabaId, array $value): void
+    private function handleCoexistenceEchoes(?string $wabaId, array $value): void
     {
-        Log::info("Evento de Coexistencia ({$field}) recibido — handler preparado para Fase 2", [
-            'waba_id' => $wabaId,
-            'keys'    => array_keys($value),
-        ]);
+        $phoneNumberId = $value['metadata']['phone_number_id'] ?? null;
+        foreach ($value['message_echoes'] ?? [] as $echo) {
+            $wamid = $echo['id'] ?? ('echo_' . md5(json_encode($echo)));
+            WhatsappWebhookEvent::firstOrCreate(
+                ['wamid' => $wamid],
+                [
+                    'waba_id' => $wabaId,
+                    'phone_number_id' => $phoneNumberId,
+                    'field' => 'smb_message_echoes',
+                    'event_type' => 'coexistence_echo',
+                    'from_number' => $echo['to'] ?? null,
+                    'status' => 'synced',
+                    'payload' => $echo,
+                    'processed_at' => now(),
+                ]
+            );
+        }
+    }
+
+    private function handleCoexistenceStateSync(?string $wabaId, array $value): void
+    {
+        Log::info('Coexistencia: smb_app_state_sync recibido', ['waba_id' => $wabaId]);
+    }
+
+    private function handleCoexistenceHistory(?string $wabaId, array $value): void
+    {
+        Log::info('Coexistencia: history sync recibido', ['waba_id' => $wabaId]);
     }
 }

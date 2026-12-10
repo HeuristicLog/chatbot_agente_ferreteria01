@@ -882,27 +882,25 @@ async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone
 
     account_rows = (
         [
-            {"id": "flow_seguimiento", "title": "🚚 Seguimiento entregas", "description": "Estado paso a paso de tus entregas en bodega"},
-            {"id": "flow_cartera",     "title": "💼 Mis ventas y cartera", "description": "Ventas a Castor, cobros y saldos pendientes"},
+            {"id": "flow_cartera", "title": "💼 Portal Ventas y Cartera", "description": "Ventas, cobros, saldos y seguimiento en un solo portal"},
         ]
         if is_supplier
         else [
-            {"id": "flow_seguimiento", "title": "📦 Seguimiento pedido",   "description": "Estado paso a paso de tus pedidos activos"},
-            {"id": "flow_cartera",     "title": "💳 Mis compras y cartera","description": "Historial de compras, pagos y entregas"},
+            {"id": "flow_cartera", "title": "💳 Portal Compras y Pedidos", "description": "Cartera, compras y seguimiento paso a paso"},
         ]
     )
 
     sections = [
         {
-            "title": "Atención y Tienda",
+            "title": "Atención y 3 Portales Castor",
             "rows": [
                 {"id": "flow_asesor",    "title": "👨‍💼 Asesor de sucursal", "description": "Atención humana directa en WhatsApp"},
-                {"id": "flow_catalogo",  "title": "🛍️ Abrir tienda",        "description": "Catálogo móvil, marcas y carrito"},
-                {"id": "flow_asistente", "title": "🦫 Abrir asistente",     "description": "Asesoría IA por texto, audio o foto"},
+                {"id": "flow_catalogo",  "title": "🛍️ Portal 1: Tienda",    "description": "Catálogo móvil, marcas y carrito"},
+                {"id": "flow_asistente", "title": "🦫 Portal 2: Asistente", "description": "Asesoría IA por texto, audio o foto"},
             ]
         },
         {
-            "title": "Mi Cuenta (Proveedor)" if is_supplier else "Mi Cuenta (Cliente)",
+            "title": "Portal 3: Mi Cuenta (Proveedor)" if is_supplier else "Portal 3: Mi Cuenta (Cliente)",
             "rows": account_rows
         }
     ]
@@ -910,10 +908,10 @@ async def send_welcome_menu(phone: str, internal_key: str, name: str = "", phone
     await _send_list(
         phone=clean_p,
         body=body,
-        button_text="Ver opciones ☰",
+        button_text="Ver portales ☰",
         sections=sections,
         header="🛠️ Ferretería Castor",
-        footer="Perfil: Proveedor" if is_supplier else "Toca para ver las 5 opciones",
+        footer="Perfil: Proveedor · 3 Portales" if is_supplier else "3 Portales + Asesor humano",
         internal_key=internal_key,
         phone_number_id=phone_number_id
     )
@@ -981,20 +979,14 @@ async def send_catalog_in_app(
     if mode == "bot":
         body = "🦫 *Asistente Castor*\nToca abajo para abrir el chat 👇"
         button_text = "Abrir Asistente 🦫"
-    elif mode == "tracking":
+    elif mode in ("ledger", "portal", "tracking"):
+        target_url = f"{ngrok_url}/catalogo?mode={'tracking' if mode == 'tracking' else 'portal'}{token_param}&ngrok-skip-browser-warning=1"
         if role == "supplier":
-            body = "🚚 *Seguimiento de Entregas*\nRevisa el estado de tus despachos a bodega 👇"
-            button_text = "Ver Entregas 🚚"
+            body = "💼 *Portal Ventas, Cartera y Entregas*\nConsulta tus ventas, cobros, saldos y seguimiento en un solo lugar 👇"
+            button_text = "Abrir Mi Portal 💼"
         else:
-            body = "📦 *Seguimiento de Pedido*\nMira el avance paso a paso de tu compra 👇"
-            button_text = "Ver Seguimiento 📦"
-    elif mode == "ledger":
-        if role == "supplier":
-            body = "💼 *Mis Ventas y Cartera*\nConsulta tus ventas, cobros y saldos 👇"
-            button_text = "Ver Ventas 💼"
-        else:
-            body = "💳 *Mis Compras y Cartera*\nConsulta tus compras, pagos y entregas 👇"
-            button_text = "Ver Cartera 💳"
+            body = "💳 *Portal Compras, Cartera y Pedidos*\nConsulta tus compras, pagos y el seguimiento paso a paso en un solo lugar 👇"
+            button_text = "Abrir Mi Portal 💳"
     else:
         body = "🛠️ *Tienda Ferretería Castor*\nToca abajo para ver los productos 👇"
         button_text = "Abrir Tienda 🛍️"

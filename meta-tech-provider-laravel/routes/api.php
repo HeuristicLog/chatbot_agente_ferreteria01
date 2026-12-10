@@ -1,22 +1,66 @@
 <?php
 
-use App\Http\Controllers\Meta\AppReviewController;
+use App\Http\Controllers\Meta\AuthController;
+use App\Http\Controllers\Meta\CompanyConfigController;
+use App\Http\Controllers\Meta\MessagingController;
 use App\Http\Controllers\Meta\OnboardingController;
+use App\Http\Controllers\Meta\TemplateController;
 use App\Http\Controllers\Meta\WebhookController;
 use App\Http\Middleware\VerifyMetaWebhookSignature;
+use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
 
-// 1. Receptor de Webhooks Meta (GET verificacion + POST firmado con X-Hub-Signature-256)
-Route::get('/meta/webhook', [WebhookController::class, 'verify']);
-Route::post('/meta/webhook', [WebhookController::class, 'receive'])
-    ->middleware(VerifyMetaWebhookSignature::class);
+/*
+|--------------------------------------------------------------------------
+| Meta Tech Provider SaaS API (Laravel + PostgreSQL Queues, SIN Redis)
+|--------------------------------------------------------------------------
+*/
 
-// 2. Onboarding Embedded Signup v4 (code + waba_id + phone_number_id)
-Route::post('/meta/onboarding/complete', [OnboardingController::class, 'complete']);
-Route::get('/meta/channels', [OnboardingController::class, 'channels']);
+Route::get('/health', fn () => ApiResponse::ok([
+    'service' => 'meta-tech-provider-laravel',
+    'queue_driver' => config('queue.default'),
+    'redis_enabled' => false,
+], 'Servicio operativo.'));
 
-// 3. Modulos Obligatorios App Review (Mensajeria + Plantillas)
-Route::post('/meta/messages/send', [AppReviewController::class, 'sendMessage']);
-Route::get('/meta/messages', [AppReviewController::class, 'listMessages']);
-Route::get('/meta/templates', [AppReviewController::class, 'listTemplates']);
-Route::post('/meta/templates', [AppReviewController::class, 'createTemplate']);
+// 1. Autenticación Empresarial (Sanctum)
+Route::prefix('auth')->group(function () {
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/register', [AuthController::class, 'register']);
+});
+
+// 2. Webhook Global de Meta (público, protegido con Verify Token + HMAC-SHA256)
+Route::prefix('meta')->group(function () {
+    Route::get('/webhook', [WebhookController::class, 'verify']);
+    Route::post('/webhook', [WebhookController::class, 'receive'])
+        ->middleware(VerifyMetaWebhookSignature::class);
+});
+
+// 3. Rutas Privadas Multi-Empresa (Requieren Bearer Token de Sanctum)
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+    Route::prefix('meta')->group(function () {
+        // Configuración por empresa (secretos cifrados AES-256) + validador SSL en vivo
+        Route::get('/config', [CompanyConfigController::class, 'show']);
+        Route::put('/config', [CompanyConfigController::class, 'update']);
+        Route::post('/config/check-ssl', [CompanyConfigController::class, 'checkSsl']);
+
+        // Canales (Cloud API + Coexistencia) & Embedded Signup v4
+        Route::get('/channels', [OnboardingController::class, 'channels']);
+        Route::post('/onboarding/complete', [OnboardingController::class, 'completeEmbeddedSignup']);
+        Route::post('/channels/manual', [OnboardingController::class, 'upsertManualChannel']);
+
+        // Gestión de Plantillas (Ingresar, Publicar a Meta, Sincronizar estados)
+        Route::get('/templates', [TemplateController::class, 'index']);
+        Route::post('/templates', [TemplateController::class, 'store']);
+        Route::post('/templates/{id}/publish', [TemplateController::class, 'publish']);
+        Route::post('/templates/sync', [TemplateController::class, 'syncFromMeta']);
+
+        // Mensajería (Texto y Plantillas) + Monitor de Errores/Colas + Simulador de Wrapper
+        Route::post('/messages/text', [MessagingController::class, 'sendText']);
+        Route::post('/messages/template', [MessagingController::class, 'sendTemplate']);
+        Route::get('/monitor', [MessagingController::class, 'monitor']);
+        Route::post('/monitor/simulate-error', [MessagingController::class, 'simulateError']);
+    });
+});

@@ -325,89 +325,103 @@
     </div>
 
     <!-- ══════════════════════════════════════════════════════════
-         VISTA 3: SEGUIMIENTO INDEPENDIENTE (?mode=tracking) — MINIMALISTA
+         PORTAL 3 UNIFICADO (?mode=portal | tracking | ledger)
+         Cartera (Compras y Ventas) + Seguimiento de Pedidos en 1 solo portal
          ══════════════════════════════════════════════════════════ -->
-    <div id="tracking-mode-view" class="hidden flex-1 flex flex-col min-h-[100dvh] bg-[#FFFBF5]">
-      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-orange-200/70 px-4 py-3 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center text-white shadow-sm shrink-0">
-            <i class="fa-solid fa-truck-fast text-sm"></i>
+    <div id="portal-mode-view" class="hidden flex-1 flex flex-col min-h-[100dvh] bg-[#FFFBF5]">
+      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-orange-200/70">
+        <div class="px-4 py-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center text-white shadow-sm shrink-0">
+              <i class="fa-solid fa-wallet text-sm"></i>
+            </div>
+            <div class="min-w-0">
+              <h1 id="ledger-section-title" class="font-black text-stone-900 text-sm leading-tight truncate">Mi Cartera y Pedidos</h1>
+              <p id="ledger-user-name" class="text-[11px] text-stone-500 truncate">Cargando perfil seguro...</p>
+            </div>
           </div>
-          <div class="min-w-0">
-            <h1 id="tracking-header-title" class="font-black text-stone-900 text-sm leading-tight truncate">Seguimiento</h1>
-            <p id="tracking-header-sub" class="text-[11px] text-stone-500 truncate">Estado en tiempo real</p>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="ledger-role-badge" class="px-2 py-1 rounded-lg bg-orange-100 text-orange-800 text-[10px] font-bold border border-orange-200 whitespace-nowrap">Cliente</span>
+            <button onclick="switchMode('catalog')" title="Ir a la tienda" class="px-2.5 py-1.5 rounded-xl bg-orange-50 text-orange-800 font-bold text-[11px] border border-orange-200 active:scale-95 whitespace-nowrap">
+              🛍️ Tienda
+            </button>
+            <span class="px-2 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200" title="Sesión cifrada Zero-PII">
+              <i class="fa-solid fa-lock"></i>
+            </span>
           </div>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button onclick="switchMode('ledger')" class="px-2.5 py-1.5 rounded-xl bg-orange-50 text-orange-800 font-bold text-[11px] border border-orange-200 active:scale-95 whitespace-nowrap">
-            📊 Cartera
+
+        <!-- Pestañas accesibles (Modern Web Guidance: role=tablist + aria-selected + borde inferior) -->
+        <div role="tablist" aria-label="Secciones del portal de cuenta" class="grid grid-cols-2 border-t border-orange-100 bg-white">
+          <button
+            type="button"
+            role="tab"
+            id="portal-tab-ledger"
+            aria-selected="true"
+            onclick="switchPortalTab('ledger')"
+            class="portal-tab-btn py-2.5 px-3 text-xs font-bold text-orange-700 border-b-2 border-orange-600 transition flex items-center justify-center gap-1.5"
+          >
+            <i class="fa-solid fa-file-invoice-dollar"></i>
+            <span id="portal-tab-ledger-label">Cartera (Compras/Ventas)</span>
           </button>
-          <span class="px-2 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-[10px] font-bold border border-emerald-200">
-            <i class="fa-solid fa-lock"></i>
-          </span>
-        </div>
-      </header>
-
-      <main class="flex-1 p-4 space-y-3">
-        <div id="tracking-list-container" class="space-y-3">
-          <div class="bg-white p-4 rounded-2xl border border-orange-100 animate-pulse space-y-3">
-            <div class="h-4 bg-orange-100 rounded w-1/2"></div>
-            <div class="h-2 bg-stone-200 rounded w-full"></div>
-            <div class="h-3 bg-stone-100 rounded w-2/3"></div>
-          </div>
-        </div>
-      </main>
-    </div>
-
-    <!-- ══════════════════════════════════════════════════════════
-         VISTA 4: COMPRAS / VENTAS Y CARTERA (?mode=ledger) — MINIMALISTA
-         ══════════════════════════════════════════════════════════ -->
-    <div id="ledger-mode-view" class="hidden flex-1 flex flex-col min-h-[100dvh] bg-[#FFFBF5]">
-      <header class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-orange-200/70 px-4 py-3 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center text-white shadow-sm shrink-0">
-            <i class="fa-solid fa-wallet text-sm"></i>
-          </div>
-          <div class="min-w-0">
-            <h1 id="ledger-section-title" class="font-black text-stone-900 text-sm leading-tight truncate">Mis Compras y Cartera</h1>
-            <p id="ledger-user-name" class="text-[11px] text-stone-500 truncate">Cargando perfil seguro...</p>
-          </div>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <span id="ledger-role-badge" class="px-2 py-1 rounded-lg bg-orange-100 text-orange-800 text-[10px] font-bold border border-orange-200 whitespace-nowrap">Cliente</span>
-          <button onclick="switchMode('tracking')" class="px-2.5 py-1.5 rounded-xl bg-white text-stone-700 font-bold text-[11px] border border-orange-200 active:scale-95 whitespace-nowrap">
-            📦 Flujo
+          <button
+            type="button"
+            role="tab"
+            id="portal-tab-tracking"
+            aria-selected="false"
+            onclick="switchPortalTab('tracking')"
+            class="portal-tab-btn py-2.5 px-3 text-xs font-semibold text-stone-500 border-b-2 border-transparent transition flex items-center justify-center gap-1.5"
+          >
+            <i class="fa-solid fa-truck-fast"></i>
+            <span id="portal-tab-tracking-label">Seguimiento Pedidos</span>
           </button>
         </div>
       </header>
 
       <main class="flex-1 p-4 space-y-3.5">
-        <!-- 3 KPIs Minimalistas -->
-        <div class="grid grid-cols-3 gap-2">
-          <div class="bg-white rounded-2xl p-3 border border-orange-100 shadow-2xs text-center">
-            <p class="text-[10px] text-stone-500 font-semibold truncate" id="kpi-label-total">Total</p>
-            <p class="font-black text-stone-900 text-sm mt-0.5" id="kpi-val-total">$0.00</p>
+        <!-- PANEL 1: CARTERA UNIFICADA (COMPRAS Y VENTAS) -->
+        <section id="portal-panel-ledger" role="tabpanel" aria-labelledby="portal-tab-ledger" class="space-y-3.5">
+          <div class="grid grid-cols-3 gap-2">
+            <div class="bg-white rounded-2xl p-3 border border-orange-100 shadow-2xs text-center">
+              <p class="text-[10px] text-stone-500 font-semibold truncate" id="kpi-label-total">Total</p>
+              <p class="font-black text-stone-900 text-sm mt-0.5" id="kpi-val-total">$0.00</p>
+            </div>
+            <div class="bg-emerald-50/70 rounded-2xl p-3 border border-emerald-200/70 shadow-2xs text-center">
+              <p class="text-[10px] text-emerald-700 font-semibold truncate" id="kpi-label-paid">Pagado</p>
+              <p class="font-black text-emerald-700 text-sm mt-0.5" id="kpi-val-paid">$0.00</p>
+            </div>
+            <div class="bg-orange-50 rounded-2xl p-3 border border-orange-200 shadow-2xs text-center">
+              <p class="text-[10px] text-orange-800 font-semibold truncate" id="kpi-label-pending">Pendiente</p>
+              <p class="font-black text-orange-700 text-sm mt-0.5" id="kpi-val-pending">$0.00</p>
+            </div>
           </div>
-          <div class="bg-emerald-50/70 rounded-2xl p-3 border border-emerald-200/70 shadow-2xs text-center">
-            <p class="text-[10px] text-emerald-700 font-semibold truncate" id="kpi-label-paid">Pagado</p>
-            <p class="font-black text-emerald-700 text-sm mt-0.5" id="kpi-val-paid">$0.00</p>
-          </div>
-          <div class="bg-orange-50 rounded-2xl p-3 border border-orange-200 shadow-2xs text-center">
-            <p class="text-[10px] text-orange-800 font-semibold truncate" id="kpi-label-pending">Pendiente</p>
-            <p class="font-black text-orange-700 text-sm mt-0.5" id="kpi-val-pending">$0.00</p>
-          </div>
-        </div>
 
-        <!-- Filtros rápidos -->
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
-          <button onclick="loadLedger('all')" data-lfilter="all" class="ledger-pill px-3 py-1.5 rounded-full font-bold bg-orange-600 text-white whitespace-nowrap">Todos</button>
-          <button onclick="loadLedger('delivered')" data-lfilter="delivered" class="ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">✅ Entregado</button>
-          <button onclick="loadLedger('in_progress')" data-lfilter="in_progress" class="ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">🚚 Falta entrega</button>
-          <button onclick="loadLedger('pending_payment')" data-lfilter="pending_payment" class="ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">💳 Con saldo</button>
-        </div>
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs">
+            <button onclick="loadLedger('all')" data-lfilter="all" class="ledger-pill px-3 py-1.5 rounded-full font-bold bg-orange-600 text-white whitespace-nowrap">Todos</button>
+            <button onclick="loadLedger('delivered')" data-lfilter="delivered" class="ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">✅ Entregado</button>
+            <button onclick="loadLedger('in_progress')" data-lfilter="in_progress" class="ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">🚚 Falta entrega</button>
+            <button onclick="loadLedger('pending_payment')" data-lfilter="pending_payment" class="ledger-pill px-3 py-1.5 rounded-full font-semibold bg-white text-stone-600 border border-orange-200/80 whitespace-nowrap">💳 Con saldo</button>
+          </div>
 
-        <!-- Listado limpio -->
-        <div id="ledger-list-container" class="space-y-2.5"></div>
+          <div id="ledger-list-container" class="space-y-2.5"></div>
+        </section>
+
+        <!-- PANEL 2: SEGUIMIENTO DE PEDIDOS -->
+        <section id="portal-panel-tracking" role="tabpanel" aria-labelledby="portal-tab-tracking" hidden class="space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <div>
+              <h2 id="tracking-header-title" class="font-bold text-stone-900 text-xs">Seguimiento en tiempo real</h2>
+              <p id="tracking-header-sub" class="text-[11px] text-stone-500">Avance paso a paso de tus órdenes</p>
+            </div>
+          </div>
+          <div id="tracking-list-container" class="space-y-3">
+            <div class="bg-white p-4 rounded-2xl border border-orange-100 animate-pulse space-y-3">
+              <div class="h-4 bg-orange-100 rounded w-1/2"></div>
+              <div class="h-2 bg-stone-200 rounded w-full"></div>
+              <div class="h-3 bg-stone-100 rounded w-2/3"></div>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
 
@@ -534,13 +548,14 @@
     document.addEventListener('DOMContentLoaded', async () => {
       const urlParams = new URLSearchParams(window.location.search);
       const urlMode = (urlParams.get('mode') || 'catalog').toLowerCase();
-      if (['catalog', 'bot', 'tracking', 'ledger'].includes(urlMode)) {
+      if (['catalog', 'bot', 'portal', 'tracking', 'ledger'].includes(urlMode)) {
         currentMode = urlMode;
       }
 
       // Seguridad: ocultar cualquier parámetro sensible de la barra del navegador
       try {
-        window.history.replaceState({}, document.title, `/catalogo?mode=${currentMode}`);
+        const cleanMode = (currentMode === 'tracking' || currentMode === 'ledger') ? 'portal' : currentMode;
+        window.history.replaceState({}, document.title, `/catalogo?mode=${cleanMode}`);
       } catch (e) {}
 
       try {
@@ -572,22 +587,52 @@
       } catch (e) {}
     }
 
+    function switchPortalTab(tab) {
+      const isLedger = tab !== 'tracking';
+      const tabLedger = document.getElementById('portal-tab-ledger');
+      const tabTracking = document.getElementById('portal-tab-tracking');
+      const panelLedger = document.getElementById('portal-panel-ledger');
+      const panelTracking = document.getElementById('portal-panel-tracking');
+
+      if (tabLedger && tabTracking) {
+        tabLedger.setAttribute('aria-selected', isLedger ? 'true' : 'false');
+        tabTracking.setAttribute('aria-selected', isLedger ? 'false' : 'true');
+        tabLedger.className = `portal-tab-btn py-2.5 px-3 text-xs transition flex items-center justify-center gap-1.5 border-b-2 ${
+          isLedger ? 'font-bold text-orange-700 border-orange-600' : 'font-semibold text-stone-500 border-transparent'
+        }`;
+        tabTracking.className = `portal-tab-btn py-2.5 px-3 text-xs transition flex items-center justify-center gap-1.5 border-b-2 ${
+          !isLedger ? 'font-bold text-orange-700 border-orange-600' : 'font-semibold text-stone-500 border-transparent'
+        }`;
+      }
+      if (panelLedger) panelLedger.hidden = !isLedger;
+      if (panelTracking) panelTracking.hidden = isLedger;
+
+      if (isLedger) loadLedger('all');
+      else loadTrackingOrders();
+    }
+
     function switchMode(mode) {
-      currentMode = mode;
+      const isPortal = ['portal', 'tracking', 'ledger'].includes(mode);
+      currentMode = isPortal ? 'portal' : mode;
       const views = {
         catalog: document.getElementById('catalog-mode-view'),
         bot: document.getElementById('bot-mode-view'),
-        tracking: document.getElementById('tracking-mode-view'),
-        ledger: document.getElementById('ledger-mode-view'),
+        portal: document.getElementById('portal-mode-view'),
       };
       Object.entries(views).forEach(([k, el]) => {
         if (!el) return;
-        el.classList.toggle('hidden', k !== mode);
+        el.classList.toggle('hidden', k !== currentMode);
       });
 
-      if (mode === 'catalog' && loadedProducts.length === 0) resetAndFetchProducts();
-      if (mode === 'tracking') loadTrackingOrders();
-      if (mode === 'ledger') loadLedger('all');
+      if (currentMode === 'catalog' && loadedProducts.length === 0) resetAndFetchProducts();
+      if (currentMode === 'portal') {
+        const isSup = userProfile && userProfile.role === 'supplier';
+        const lbl = document.getElementById('portal-tab-ledger-label');
+        const trk = document.getElementById('portal-tab-tracking-label');
+        if (lbl) lbl.textContent = isSup ? 'Ventas y Cartera' : 'Compras y Cartera';
+        if (trk) trk.textContent = isSup ? 'Entregas Bodega' : 'Seguimiento Pedidos';
+        switchPortalTab(mode === 'tracking' ? 'tracking' : 'ledger');
+      }
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
