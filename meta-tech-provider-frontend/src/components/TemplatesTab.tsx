@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert,
   AlertTitle,
+  Avatar,
   Box,
   Button,
   Card,
@@ -22,6 +23,8 @@ import {
 import PublishOutlinedIcon from '@mui/icons-material/PublishOutlined';
 import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
+import VerifiedIcon from '@mui/icons-material/Verified';
+import DoneAllIcon from '@mui/icons-material/DoneAll';
 import { apiRequest, ApiResponsePayload } from '../api/client';
 import { ChannelItem } from './ChannelsTab';
 
@@ -130,10 +133,16 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
     return 'default';
   };
 
+  // Reemplazo visual en vivo de {{1}}, {{2}} con los ejemplos ingresados
+  const previewBody = examplesText
+    .split(',')
+    .map((s) => s.trim())
+    .reduce((acc, ex, idx) => (ex ? acc.replaceAll(`{{${idx + 1}}}`, ex) : acc), bodyText);
+
   return (
     <Stack spacing={3}>
       {feedback && (
-        <Alert severity={feedback.success ? 'success' : 'error'}>
+        <Alert severity={feedback.success ? 'success' : 'error'} sx={{ borderRadius: 3 }}>
           <AlertTitle>
             {feedback.success
               ? `Listo (${feedback.duration_ms ?? 0} ms)`
@@ -141,7 +150,7 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
           </AlertTitle>
           {feedback.message}
           {feedback.action_hint && (
-            <Typography variant="caption" display="block" sx={{ mt: 0.5 }}>
+            <Typography variant="caption" display="block" sx={{ mt: 0.5, fontWeight: 600 }}>
               Acción recomendada: {feedback.action_hint}
             </Typography>
           )}
@@ -149,13 +158,20 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
       )}
 
       <Grid container spacing={3}>
-        <Grid size={{ xs: 12, md: 7 }}>
+        <Grid size={{ xs: 12, lg: 7 }}>
           <Card>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                Ingresar y Publicar Plantilla de WhatsApp (Video 2 App Review)
-              </Typography>
-              <Stack spacing={2} sx={{ mt: 2 }}>
+            <CardContent sx={{ p: { xs: 2.5, sm: 3 } }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+                <Box>
+                  <Typography variant="h6">Estudio de Plantillas WhatsApp</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Crea borradores o publica directo a Meta Graph API (Video 2 App Review)
+                  </Typography>
+                </Box>
+                <Chip label={category} color="primary" size="small" variant="outlined" />
+              </Stack>
+
+              <Stack spacing={2}>
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12, sm: 6 }}>
                     <TextField
@@ -223,7 +239,7 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
                   fullWidth
                 />
                 <TextField
-                  label="Valores de ejemplo para Meta (separados por coma)"
+                  label="Ejemplos de variables (separados por coma)"
                   value={examplesText}
                   onChange={(e) => setExamplesText(e.target.value)}
                   helperText="Meta exige ejemplos reales si el cuerpo tiene variables {{1}}, {{2}}."
@@ -236,22 +252,24 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
                   fullWidth
                 />
 
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ pt: 0.5 }}>
                   <Button
                     variant="outlined"
                     startIcon={<SaveOutlinedIcon />}
                     disabled={busy || !channelId}
                     onClick={() => handleCreate(false)}
+                    fullWidth
                   >
-                    Guardar Borrador (Local)
+                    Guardar Borrador
                   </Button>
                   <Button
                     variant="contained"
                     startIcon={<PublishOutlinedIcon />}
                     disabled={busy || !channelId}
                     onClick={() => handleCreate(true)}
+                    fullWidth
                   >
-                    Crear y Publicar a Meta
+                    Publicar a Meta
                   </Button>
                 </Stack>
               </Stack>
@@ -259,50 +277,90 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
           </Card>
         </Grid>
 
-        <Grid size={{ xs: 12, md: 5 }}>
-          <Card sx={{ height: '100%', bgcolor: '#ECE5DD' }}>
-            <CardContent>
-              <Typography variant="subtitle2" fontWeight={700} color="#075E54" gutterBottom>
-                Vista previa en WhatsApp
-              </Typography>
+        {/* Realistic WhatsApp Phone Mockup Preview */}
+        <Grid size={{ xs: 12, lg: 5 }}>
+          <Card
+            sx={{
+              height: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              border: '6px solid #0F172A',
+              borderRadius: 5,
+            }}
+          >
+            {/* WhatsApp Top Bar */}
+            <Box sx={{ bgcolor: '#075E54', color: '#FFFFFF', px: 2, py: 1.5 }}>
+              <Stack direction="row" spacing={1.5} alignItems="center">
+                <Avatar sx={{ width: 34, height: 34, bgcolor: '#128C7E', fontSize: 14, fontWeight: 800 }}>FC</Avatar>
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Stack direction="row" spacing={0.5} alignItems="center">
+                    <Typography variant="subtitle2" fontWeight={700} noWrap>
+                      Ferretería Castor
+                    </Typography>
+                    <VerifiedIcon sx={{ fontSize: 15, color: '#25D366' }} />
+                  </Stack>
+                  <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.78)' }}>
+                    Cuenta oficial de empresa
+                  </Typography>
+                </Box>
+              </Stack>
+            </Box>
+
+            {/* Chat Canvas */}
+            <Box
+              sx={{
+                flex: 1,
+                p: 2.5,
+                bgcolor: '#ECE5DD',
+                backgroundImage:
+                  'radial-gradient(rgba(7, 94, 84, 0.06) 1px, transparent 1px)',
+                backgroundSize: '16px 16px',
+              }}
+            >
               <Box
                 sx={{
                   bgcolor: '#FFFFFF',
-                  borderRadius: 2.5,
+                  borderRadius: '0 14px 14px 14px',
                   p: 2,
-                  mt: 1.5,
-                  boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
+                  boxShadow: '0 2px 8px rgba(15, 23, 42, 0.08)',
+                  maxWidth: '94%',
                 }}
               >
                 {headerText && (
-                  <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.75 }}>
+                  <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.75, color: '#0F172A' }}>
                     {headerText}
                   </Typography>
                 )}
-                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-                  {bodyText}
+                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: '#1E293B', lineHeight: 1.5 }}>
+                  {previewBody}
                 </Typography>
                 {footerText && (
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
                     {footerText}
                   </Typography>
                 )}
-                <Typography variant="caption" color="text.secondary" display="block" textAlign="right" sx={{ mt: 0.5 }}>
-                  19:30 ✓✓
-                </Typography>
+                <Stack direction="row" spacing={0.5} justifyContent="flex-end" alignItems="center" sx={{ mt: 0.75 }}>
+                  <Typography variant="caption" color="text.secondary" fontSize={11}>
+                    19:30
+                  </Typography>
+                  <DoneAllIcon sx={{ fontSize: 14, color: '#38BDF8' }} />
+                </Stack>
               </Box>
-              <Alert severity="info" sx={{ mt: 2 }}>
-                Las plantillas publicadas entran en estado <strong>PENDING</strong> mientras Meta las revisa (de
-                segundos a minutos). Una vez en <strong>APPROVED</strong> pueden enviarse fuera de la ventana de 24h.
-              </Alert>
-            </CardContent>
+            </Box>
           </Card>
         </Grid>
       </Grid>
 
       <Card>
-        <CardContent>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+        <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ sm: 'center' }}
+            spacing={1.5}
+            sx={{ mb: 2 }}
+          >
             <Typography variant="h6">Plantillas Registradas ({templates.length})</Typography>
             <Button
               variant="outlined"
@@ -313,8 +371,13 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
               Sincronizar en vivo con Meta
             </Button>
           </Stack>
-          <TableContainer tabIndex={0} role="region" aria-label="Tabla de plantillas de WhatsApp" sx={{ maxHeight: 380, overflowX: 'auto' }}>
-            <Table stickyHeader size="small" aria-label="Plantillas de WhatsApp">
+          <TableContainer
+            tabIndex={0}
+            role="region"
+            aria-label="Tabla de plantillas de WhatsApp"
+            sx={{ maxHeight: 380, overflowX: 'auto' }}
+          >
+            <Table stickyHeader size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>Nombre</TableCell>
@@ -362,8 +425,8 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
                 ))}
                 {templates.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={5} align="center">
-                      Haz clic en &quot;Sincronizar en vivo con Meta&quot; para traer tus plantillas reales o crea una nueva.
+                    <TableCell colSpan={5} align="center" sx={{ py: 3 }}>
+                      Haz clic en &quot;Sincronizar en vivo con Meta&quot; o crea tu primera plantilla arriba.
                     </TableCell>
                   </TableRow>
                 )}
