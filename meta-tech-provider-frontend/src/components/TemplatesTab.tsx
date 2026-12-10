@@ -313,7 +313,7 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
               Sincronizar en vivo con Meta
             </Button>
           </Stack>
-          <TableContainer sx={{ maxHeight: 380 }}>
+          <TableContainer tabIndex={0} role="region" aria-label="Tabla de plantillas de WhatsApp" sx={{ maxHeight: 380, overflowX: 'auto' }}>
             <Table stickyHeader size="small" aria-label="Plantillas de WhatsApp">
               <TableHead>
                 <TableRow>

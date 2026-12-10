@@ -78,30 +78,43 @@ export default function App() {
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
       <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: '1px solid #E2E8F0' }}>
-        <Toolbar sx={{ gap: 2, flexWrap: 'wrap' }}>
-          <Box sx={{ flexGrow: 1 }}>
-            <Typography variant="subtitle1" fontWeight={800} color="primary.dark">
+        <Toolbar sx={{ gap: 1.5, minHeight: { xs: 56, sm: 64 } }}>
+          <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+            <Typography variant="subtitle1" fontWeight={800} color="primary.dark" noWrap>
               Meta Tech Provider SaaS
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="text.secondary" noWrap display="block">
               {user.company?.name || 'Empresa'} · {user.email}
             </Typography>
           </Box>
-          <Stack direction="row" spacing={1} alignItems="center">
-            <Chip label="AES-256" color="success" size="small" variant="outlined" />
-            <Chip label="Colas PostgreSQL" color="primary" size="small" variant="outlined" />
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
+            <Chip
+              label="AES-256"
+              color="success"
+              size="small"
+              variant="outlined"
+              sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+            />
+            <Chip
+              label="Colas PostgreSQL"
+              color="primary"
+              size="small"
+              variant="outlined"
+              sx={{ display: { xs: 'none', md: 'inline-flex' } }}
+            />
             <Button size="small" variant="outlined" startIcon={<LogoutOutlinedIcon />} onClick={handleLogout}>
               Salir
             </Button>
           </Stack>
         </Toolbar>
 
-        <Container maxWidth="lg">
+        <Container maxWidth="lg" sx={{ px: { xs: 0.5, sm: 3 } }}>
           <Tabs
             value={tab}
             onChange={(_, v) => setTab(v)}
             variant="scrollable"
             scrollButtons="auto"
+            allowScrollButtonsMobile
             aria-label="Secciones de Meta Tech Provider"
           >
             <Tab icon={<SettingsOutlinedIcon fontSize="small" />} iconPosition="start" label="Configuración y SSL" />
@@ -113,7 +126,7 @@ export default function App() {
         </Container>
       </AppBar>
 
-      <Container maxWidth="lg" sx={{ py: 3.5 }}>
+      <Container maxWidth="lg" sx={{ px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 3.5 } }}>
         {tab === 0 && <CompanyConfigTab />}
         {tab === 1 && <ChannelsTab onChannelsUpdated={setChannels} />}
         {tab === 2 && <TemplatesTab channels={channels} />}

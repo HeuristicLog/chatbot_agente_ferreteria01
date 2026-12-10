@@ -111,7 +111,48 @@ class CompanyConfigController extends Controller
             );
         }
 
-        $host = parse_url(str_contains($rawDomain, '://') ? $rawDomain : "https://{$rawDomain}", PHP_URL_HOST) ?: $rawDomain;
+        $host = strtolower(trim(parse_url(str_contains($rawDomain, '://') ? $rawDomain : "https://{$rawDomain}", PHP_URL_HOST) ?: $rawDomain));
+
+        // Protección estricta Anti-SSRF (OWASP A10): prohibir localhost, IPs literales y rangos privados/reservados
+        if (
+            !$host ||
+            $host === 'localhost' ||
+            str_ends_with($host, '.local') ||
+            str_ends_with($host, '.internal') ||
+            filter_var($host, FILTER_VALIDATE_IP) !== false ||
+            !preg_match('/^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/', $host)
+        ) {
+            return ApiResponse::error(
+                'SSRF_DOMAIN_BLOCKED',
+                'validation',
+                'Dominio rechazado por seguridad: solo se permiten dominios públicos válidos (no IPs ni redes internas).',
+                422,
+                'Ingresa un dominio público real, por ejemplo: api.tuempresa.com'
+            );
+        }
+
+        $resolvedIps = @gethostbynamel($host) ?: [];
+        if (empty($resolvedIps)) {
+            return ApiResponse::error(
+                'DNS_RESOLUTION_FAILED',
+                'network',
+                "No se pudo resolver el DNS público de {$host}.",
+                422,
+                'Verifica los registros A/CNAME de tu dominio.'
+            );
+        }
+
+        foreach ($resolvedIps as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                return ApiResponse::error(
+                    'SSRF_PRIVATE_IP_BLOCKED',
+                    'validation',
+                    "El dominio {$host} resuelve a una dirección privada/reservada y fue bloqueado por seguridad.",
+                    422
+                );
+            }
+        }
+
         $start = microtime(true);
 
         try {

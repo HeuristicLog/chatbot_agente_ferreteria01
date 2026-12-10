@@ -28,11 +28,24 @@ export const theme = createTheme({
     borderRadius: 12,
   },
   components: {
+    MuiCssBaseline: {
+      styleOverrides: {
+        html: {
+          overflowX: 'hidden',
+          WebkitTextSizeAdjust: '100%',
+        },
+        body: {
+          overflowX: 'hidden',
+          maxWidth: '100vw',
+        },
+      },
+    },
     MuiCard: {
       styleOverrides: {
         root: {
           border: '1px solid #E2E8F0',
           boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+          overflow: 'hidden',
         },
       },
     },
@@ -40,7 +53,8 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           borderRadius: 10,
-          paddingInline: 18,
+          paddingInline: 16,
+          minHeight: 42,
         },
       },
     },

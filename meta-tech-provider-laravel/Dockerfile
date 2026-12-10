@@ -20,6 +20,7 @@ COPY app/ app/
 COPY resources/views/ resources/views/
 COPY routes/api.php routes/api.php
 COPY routes/web.php routes/web.php
+COPY bootstrap/app.php bootstrap/app.php
 RUN rm -f .env
 
 EXPOSE 8000

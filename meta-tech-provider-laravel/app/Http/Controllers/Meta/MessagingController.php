@@ -87,9 +87,17 @@ class MessagingController extends Controller
             ->limit(40)
             ->get();
 
-        $webhooks = WhatsappWebhookEvent::orderByDesc('id')
-            ->limit(25)
-            ->get();
+        $companyPhoneIds = WhatsappChannel::where('company_id', $companyId)
+            ->pluck('phone_number_id')
+            ->all();
+
+        // Aislamiento estricto Multi-Tenant (Anti-IDOR OWASP A01): solo webhooks de esta empresa
+        $webhooks = empty($companyPhoneIds)
+            ? collect()
+            : WhatsappWebhookEvent::whereIn('phone_number_id', $companyPhoneIds)
+                ->orderByDesc('id')
+                ->limit(25)
+                ->get();
 
         $pendingJobs = DB::table('jobs')->count();
         $failedJobs = DB::table('failed_jobs')->count();

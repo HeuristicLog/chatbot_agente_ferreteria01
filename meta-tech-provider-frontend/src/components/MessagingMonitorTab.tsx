@@ -217,7 +217,7 @@ export const MessagingMonitorTab: React.FC<{ channels: ChannelItem[] }> = ({ cha
               Actualizar
             </Button>
           </Stack>
-          <TableContainer sx={{ maxHeight: 360 }}>
+          <TableContainer tabIndex={0} role="region" aria-label="Tabla de auditoría de llamadas Meta" sx={{ maxHeight: 360, overflowX: 'auto' }}>
             <Table stickyHeader size="small" aria-label="Auditoría de llamadas Meta">
               <TableHead>
                 <TableRow>

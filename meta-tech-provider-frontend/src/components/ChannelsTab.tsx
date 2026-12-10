@@ -247,7 +247,7 @@ export const ChannelsTab: React.FC<ChannelsTabProps> = ({ onChannelsUpdated }) =
           <Typography variant="h6" gutterBottom>
             Canales Conectados ({channels.length})
           </Typography>
-          <TableContainer sx={{ maxHeight: 380 }}>
+          <TableContainer tabIndex={0} role="region" aria-label="Tabla de canales conectados" sx={{ maxHeight: 380, overflowX: 'auto' }}>
             <Table stickyHeader size="small" aria-label="Canales conectados de WhatsApp">
               <TableHead>
                 <TableRow>

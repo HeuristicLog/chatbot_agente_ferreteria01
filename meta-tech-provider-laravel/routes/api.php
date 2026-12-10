@@ -22,10 +22,10 @@ Route::get('/health', fn () => ApiResponse::ok([
     'redis_enabled' => false,
 ], 'Servicio operativo.'));
 
-// 1. Autenticación Empresarial (Sanctum)
+// 1. Autenticación Empresarial (Sanctum + Rate Limit estricto)
 Route::prefix('auth')->group(function () {
-    Route::post('/login', [AuthController::class, 'login']);
-    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1');
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
 });
 
 // 2. Webhook Global de Meta (público, protegido con Verify Token + HMAC-SHA256)
@@ -35,8 +35,8 @@ Route::prefix('meta')->group(function () {
         ->middleware(VerifyMetaWebhookSignature::class);
 });
 
-// 3. Rutas Privadas Multi-Empresa (Requieren Bearer Token de Sanctum)
-Route::middleware('auth:sanctum')->group(function () {
+// 3. Rutas Privadas Multi-Empresa (Requieren Bearer Token de Sanctum + Rate Limit 60/min)
+Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
 
