@@ -8,7 +8,12 @@ import {
   Card,
   CardContent,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Grid,
+  IconButton,
   MenuItem,
   Stack,
   Table,
@@ -18,11 +23,14 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material';
 import PublishOutlinedIcon from '@mui/icons-material/PublishOutlined';
 import SyncOutlinedIcon from '@mui/icons-material/SyncOutlined';
 import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
 import { apiRequest, ApiResponsePayload } from '../api/client';
@@ -53,6 +61,10 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
   const [examplesText, setExamplesText] = useState('Kevin, ORD-2026-01');
   const [feedback, setFeedback] = useState<ApiResponsePayload | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editTarget, setEditTarget] = useState<TemplateItem | null>(null);
+  const [editBody, setEditBody] = useState('');
+  const [editCategory, setEditCategory] = useState('UTILITY');
+  const [deleteTarget, setDeleteTarget] = useState<TemplateItem | null>(null);
 
   useEffect(() => {
     if (channels.length > 0 && channelId === '') {
@@ -121,6 +133,49 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
     });
     setBusy(false);
     setFeedback(res);
+    if (res.success) {
+      loadTemplates();
+    }
+  };
+
+  const openEdit = (tpl: TemplateItem) => {
+    const bodyComp = (tpl.components_json || []).find((c: any) => c.type === 'BODY');
+    setEditTarget(tpl);
+    setEditBody(bodyComp?.text || '');
+    setEditCategory(tpl.category || 'UTILITY');
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editTarget) return;
+    setBusy(true);
+    setFeedback(null);
+    const res = await apiRequest(`/meta/templates/${editTarget.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        category: editCategory,
+        body_text: editBody,
+        sync_meta: Boolean(editTarget.meta_template_id),
+      }),
+    });
+    setBusy(false);
+    setFeedback(res);
+    if (res.success) {
+      setEditTarget(null);
+      loadTemplates();
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setBusy(true);
+    setFeedback(null);
+    const res = await apiRequest(`/meta/templates/${deleteTarget.id}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ delete_from_meta: true, force_local: true }),
+    });
+    setBusy(false);
+    setFeedback(res);
+    setDeleteTarget(null);
     if (res.success) {
       loadTemplates();
     }
@@ -406,20 +461,33 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
                       <Chip size="small" color={statusColor(tpl.status)} label={tpl.status} />
                     </TableCell>
                     <TableCell>
-                      {tpl.status === 'DRAFT' ? (
-                        <Button
-                          size="small"
-                          variant="contained"
-                          onClick={() => handlePublishExisting(tpl.id)}
-                          disabled={busy}
-                        >
-                          Publicar a Meta
-                        </Button>
-                      ) : (
-                        <Typography variant="caption" color="text.secondary">
-                          ID: {tpl.meta_template_id || 'Sincronizada'}
-                        </Typography>
-                      )}
+                      <Stack direction="row" spacing={0.5} alignItems="center">
+                        {tpl.status === 'DRAFT' && (
+                          <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => handlePublishExisting(tpl.id)}
+                            disabled={busy}
+                          >
+                            Publicar
+                          </Button>
+                        )}
+                        <Tooltip title="Editar plantilla">
+                          <IconButton size="small" aria-label={`Editar ${tpl.name}`} onClick={() => openEdit(tpl)}>
+                            <EditOutlinedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Eliminar plantilla">
+                          <IconButton
+                            size="small"
+                            color="error"
+                            aria-label={`Eliminar ${tpl.name}`}
+                            onClick={() => setDeleteTarget(tpl)}
+                          >
+                            <DeleteOutlineIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -435,6 +503,57 @@ export const TemplatesTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }
           </TableContainer>
         </CardContent>
       </Card>
+
+      {/* Modal Editar Plantilla */}
+      <Dialog open={Boolean(editTarget)} onClose={() => setEditTarget(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Editar Plantilla: {editTarget?.name}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <TextField
+              select
+              label="Categoría"
+              value={editCategory}
+              onChange={(e) => setEditCategory(e.target.value)}
+              fullWidth
+            >
+              <MenuItem value="UTILITY">UTILITY</MenuItem>
+              <MenuItem value="MARKETING">MARKETING</MenuItem>
+              <MenuItem value="AUTHENTICATION">AUTHENTICATION</MenuItem>
+            </TextField>
+            <TextField
+              label="Cuerpo de la plantilla"
+              value={editBody}
+              onChange={(e) => setEditBody(e.target.value)}
+              multiline
+              rows={4}
+              fullWidth
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setEditTarget(null)}>Cancelar</Button>
+          <Button variant="contained" onClick={handleSaveEdit} disabled={busy}>
+            Guardar Cambios
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Modal Confirmar Eliminación */}
+      <Dialog open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Eliminar Plantilla</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">
+            ¿Seguro que deseas eliminar la plantilla <strong>{deleteTarget?.name}</strong>? Si estaba publicada en
+            Meta, también se enviará la solicitud de borrado a Meta Graph API.
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setDeleteTarget(null)}>Cancelar</Button>
+          <Button variant="contained" color="error" onClick={handleConfirmDelete} disabled={busy}>
+            Sí, Eliminar
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Stack>
   );
 };

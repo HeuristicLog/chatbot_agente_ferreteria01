@@ -397,6 +397,45 @@ class MetaApiWrapper
         );
     }
 
+    public function updateTemplate(
+        WhatsappChannel $channel,
+        string $metaTemplateId,
+        string $category,
+        array $components,
+        ?CompanyMetaConfig $config = null
+    ): array {
+        return $this->request(
+            'POST',
+            $metaTemplateId,
+            'update_template',
+            $channel->access_token,
+            [
+                'category' => strtoupper($category),
+                'components' => $components,
+            ],
+            $config,
+            $channel->company_id,
+            $channel->id
+        );
+    }
+
+    public function deleteTemplate(
+        WhatsappChannel $channel,
+        string $templateName,
+        ?CompanyMetaConfig $config = null
+    ): array {
+        return $this->request(
+            'DELETE',
+            "{$channel->waba_id}/message_templates",
+            'delete_template',
+            $channel->access_token,
+            ['name' => $templateName],
+            $config,
+            $channel->company_id,
+            $channel->id
+        );
+    }
+
     public function simulateCatalogError(string $key): array
     {
         if ($key === 'META_TIMEOUT') {

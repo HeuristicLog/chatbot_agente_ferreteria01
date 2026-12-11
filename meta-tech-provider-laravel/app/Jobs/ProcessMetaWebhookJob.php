@@ -2,7 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Models\WhatsappChannel;
+use App\Models\WhatsappConversation;
+use App\Models\WhatsappMessage;
+use App\Models\WhatsappUsageRecord;
 use App\Models\WhatsappWebhookEvent;
+use App\Services\CloudflareR2StorageService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -12,7 +17,9 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Worker de cola nativa de Laravel en PostgreSQL (SIN Redis).
- * Soporta tanto Cloud API (`messages`) como Coexistencia (`smb_message_echoes`, `smb_app_state_sync`, `history`).
+ * - Soporta Cloud API (`messages`) y Coexistencia (`smb_message_echoes`, `smb_app_state_sync`, `history`).
+ * - Alimenta en automático la Bandeja de Entrada (texto en PostgreSQL + multimedia hacia Cloudflare R2)
+ *   y renueva la ventana oficial de 24 horas de Meta.
  */
 class ProcessMetaWebhookJob implements ShouldQueue
 {
@@ -26,7 +33,7 @@ class ProcessMetaWebhookJob implements ShouldQueue
         $this->onQueue('meta-webhooks');
     }
 
-    public function handle(): void
+    public function handle(CloudflareR2StorageService $r2): void
     {
         foreach ($this->payload['entry'] ?? [] as $entry) {
             $wabaId = $entry['id'] ?? null;
@@ -36,7 +43,7 @@ class ProcessMetaWebhookJob implements ShouldQueue
                 $value = $change['value'] ?? [];
 
                 match ($field) {
-                    'messages' => $this->handleMessages($wabaId, $value),
+                    'messages' => $this->handleMessages($wabaId, $value, $r2),
                     'smb_message_echoes' => $this->handleCoexistenceEchoes($wabaId, $value),
                     'smb_app_state_sync' => $this->handleCoexistenceStateSync($wabaId, $value),
                     'history' => $this->handleCoexistenceHistory($wabaId, $value),
@@ -46,9 +53,11 @@ class ProcessMetaWebhookJob implements ShouldQueue
         }
     }
 
-    private function handleMessages(?string $wabaId, array $value): void
+    private function handleMessages(?string $wabaId, array $value, CloudflareR2StorageService $r2): void
     {
         $phoneNumberId = $value['metadata']['phone_number_id'] ?? null;
+        $channel = $phoneNumberId ? WhatsappChannel::where('phone_number_id', $phoneNumberId)->first() : null;
+        $contactName = $value['contacts'][0]['profile']['name'] ?? null;
 
         foreach ($value['messages'] ?? [] as $message) {
             $wamid = $message['id'] ?? null;
@@ -56,7 +65,6 @@ class ProcessMetaWebhookJob implements ShouldQueue
                 continue;
             }
 
-            // Idempotencia estricta por wamid en PostgreSQL
             $event = WhatsappWebhookEvent::firstOrCreate(
                 ['wamid' => $wamid],
                 [
@@ -71,12 +79,8 @@ class ProcessMetaWebhookJob implements ShouldQueue
                 ]
             );
 
-            if ($event->wasRecentlyCreated) {
-                Log::info('Meta Webhook mensaje entrante procesado (cola PostgreSQL)', [
-                    'wamid' => $wamid,
-                    'from' => $message['from'] ?? null,
-                    'phone_number_id' => $phoneNumberId,
-                ]);
+            if ($event->wasRecentlyCreated && $channel && $channel->company_id) {
+                $this->storeInboundInboxMessage($channel, $message, $contactName, $r2);
             }
         }
 
@@ -99,7 +103,76 @@ class ProcessMetaWebhookJob implements ShouldQueue
                     'processed_at' => now(),
                 ]
             );
+
+            WhatsappMessage::where('wamid', $wamid)->update(['delivery_status' => $status]);
         }
+    }
+
+    private function storeInboundInboxMessage(
+        WhatsappChannel $channel,
+        array $message,
+        ?string $contactName,
+        CloudflareR2StorageService $r2
+    ): void {
+        $from = preg_replace('/\D+/', '', (string) ($message['from'] ?? ''));
+        if (!$from) {
+            return;
+        }
+
+        $type = $message['type'] ?? 'text';
+        $body = match ($type) {
+            'text' => $message['text']['body'] ?? '',
+            'image' => $message['image']['caption'] ?? '[Imagen recibida]',
+            'audio' => '[Nota de voz / Audio recibido]',
+            'video' => $message['video']['caption'] ?? '[Video recibido]',
+            'document' => $message['document']['filename'] ?? '[Documento recibido]',
+            default => "[Mensaje {$type}]",
+        };
+
+        $mediaKey = null;
+        $mediaMime = null;
+        $mediaSize = null;
+        if (in_array($type, ['image', 'audio', 'video', 'document'], true)) {
+            $mediaId = $message[$type]['id'] ?? null;
+            if ($mediaId && $channel->access_token) {
+                $r2Res = $r2->ingestFromMetaMedia($channel->company_id, $mediaId, $channel->access_token);
+                if ($r2Res['ok'] ?? false) {
+                    $mediaKey = $r2Res['r2_key'] ?? null;
+                    $mediaMime = $r2Res['mime'] ?? null;
+                    $mediaSize = $r2Res['size'] ?? null;
+                }
+            }
+        }
+
+        $conv = WhatsappConversation::updateOrCreate(
+            ['whatsapp_channel_id' => $channel->id, 'contact_phone' => $from],
+            [
+                'company_id' => $channel->company_id,
+                'contact_name' => $contactName ?: $from,
+                'last_message_preview' => mb_substr($body, 0, 140),
+                'last_message_at' => now(),
+                'window_24h_expires_at' => now()->addHours(24),
+                'status' => 'open',
+            ]
+        );
+        $conv->increment('unread_count');
+
+        WhatsappMessage::firstOrCreate(
+            ['wamid' => $message['id']],
+            [
+                'company_id' => $channel->company_id,
+                'whatsapp_conversation_id' => $conv->id,
+                'direction' => 'inbound',
+                'type' => $type,
+                'body' => $body,
+                'media_r2_key' => $mediaKey,
+                'media_mime' => $mediaMime,
+                'media_size_bytes' => $mediaSize,
+                'delivery_status' => 'received',
+            ]
+        );
+
+        WhatsappUsageRecord::recordUsage($channel->company_id, $channel->id, 'inbound', 'service', $message['id']);
     }
 
     private function handleCoexistenceEchoes(?string $wabaId, array $value): void

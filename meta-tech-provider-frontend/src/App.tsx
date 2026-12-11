@@ -29,6 +29,8 @@ import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
+import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
+import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import { apiRequest, getAuthToken, setAuthToken } from './api/client';
@@ -37,19 +39,23 @@ import { DashboardOverviewTab } from './components/DashboardOverviewTab';
 import { CompanyConfigTab } from './components/CompanyConfigTab';
 import { ChannelItem, ChannelsTab } from './components/ChannelsTab';
 import { TemplatesTab } from './components/TemplatesTab';
+import { InboxTab } from './components/InboxTab';
+import { UsageBillingTab } from './components/UsageBillingTab';
 import { MessagingMonitorTab } from './components/MessagingMonitorTab';
 import { MetaRequirementsTab } from './components/MetaRequirementsTab';
 
 const DRAWER_WIDTH = 276;
 
-type SectionKey = 'dashboard' | 'config' | 'channels' | 'templates' | 'messaging' | 'requirements';
+type SectionKey = 'dashboard' | 'inbox' | 'templates' | 'usage' | 'config' | 'channels' | 'messaging' | 'requirements';
 
 const NAV_ITEMS: { key: SectionKey; label: string; subtitle: string; icon: React.ReactNode }[] = [
   { key: 'dashboard', label: 'Resumen Ejecutivo', subtitle: 'KPIs y estado general', icon: <DashboardOutlinedIcon /> },
-  { key: 'config', label: 'Configuración y SSL', subtitle: 'Empresa, dominio y llaves', icon: <SettingsOutlinedIcon /> },
+  { key: 'inbox', label: 'Bandeja de Entrada', subtitle: 'Chats PG + Media R2', icon: <ForumOutlinedIcon /> },
+  { key: 'templates', label: 'Plantillas (CRUD)', subtitle: 'Crear, editar, borrar y publicar', icon: <ArticleOutlinedIcon /> },
+  { key: 'usage', label: 'Consumo y Costos', subtitle: 'Cuota gratis, USD y tarjeta', icon: <RequestQuoteOutlinedIcon /> },
   { key: 'channels', label: 'Cloud API / Coexistencia', subtitle: 'Canales y límite MPS', icon: <DevicesOutlinedIcon /> },
-  { key: 'templates', label: 'Plantillas WhatsApp', subtitle: 'Crear, vista previa y publicar', icon: <ArticleOutlinedIcon /> },
-  { key: 'messaging', label: 'Mensajes y Errores', subtitle: 'Wrapper Meta y colas PG', icon: <MonitorHeartOutlinedIcon /> },
+  { key: 'config', label: 'Configuración y SSL', subtitle: 'Empresa, dominio y llaves', icon: <SettingsOutlinedIcon /> },
+  { key: 'messaging', label: 'Monitor y Errores', subtitle: 'Wrapper Meta y colas PG', icon: <MonitorHeartOutlinedIcon /> },
   { key: 'requirements', label: 'Guía App Review', subtitle: 'Dominios, SSL y Videos 1-2', icon: <FactCheckOutlinedIcon /> },
 ];
 
@@ -336,6 +342,8 @@ export default function App() {
                 onNavigate={(k) => setSection(k as SectionKey)}
               />
             )}
+            {section === 'inbox' && <InboxTab channels={channels} />}
+            {section === 'usage' && <UsageBillingTab />}
             {section === 'config' && <CompanyConfigTab />}
             {section === 'channels' && <ChannelsTab onChannelsUpdated={setChannels} />}
             {section === 'templates' && <TemplatesTab channels={channels} />}

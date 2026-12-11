@@ -102,6 +102,98 @@ class TemplateController extends Controller
         return $this->publishTemplateToMeta($template, $template->channel, $company->metaConfig);
     }
 
+    /**
+     * Edita una plantilla local y, si ya existe en Meta (meta_template_id), actualiza también en Meta Graph API.
+     */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $company = $request->user()->company;
+        $template = WhatsappTemplate::with('channel')
+            ->where('company_id', $company->id)
+            ->find($id);
+
+        if (!$template || !$template->channel) {
+            return ApiResponse::error('TEMPLATE_NOT_FOUND', 'validation', 'Plantilla no encontrada.', 404);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'category' => ['required', 'in:UTILITY,MARKETING,AUTHENTICATION'],
+            'header_text' => ['nullable', 'string', 'max:60'],
+            'body_text' => ['required', 'string', 'max:1024'],
+            'body_examples' => ['nullable', 'array'],
+            'footer_text' => ['nullable', 'string', 'max:60'],
+            'buttons' => ['nullable', 'array', 'max:3'],
+            'sync_meta' => ['sometimes', 'boolean'],
+        ]);
+
+        if ($validator->fails()) {
+            return ApiResponse::error('VALIDATION_ERROR', 'validation', 'Revisa los campos de edición de la plantilla.', 422, null, null, null, $validator->errors());
+        }
+
+        $components = $this->buildMetaComponents($request->all());
+        $newCategory = strtoupper($request->input('category'));
+
+        if ($request->boolean('sync_meta', true) && $template->meta_template_id) {
+            $res = $this->meta->updateTemplate(
+                $template->channel,
+                $template->meta_template_id,
+                $newCategory,
+                $components,
+                $company->metaConfig
+            );
+            if (!$res['success']) {
+                return ApiResponse::fromWrapperResult($res);
+            }
+        }
+
+        $template->update([
+            'category' => $newCategory,
+            'components_json' => $components,
+            'status' => $template->meta_template_id ? 'PENDING' : 'DRAFT',
+            'last_synced_at' => now(),
+        ]);
+
+        return ApiResponse::ok($template->fresh(), "Plantilla '{$template->name}' actualizada correctamente.");
+    }
+
+    /**
+     * Elimina una plantilla de forma segura (en Meta Graph API si estaba publicada y en PostgreSQL).
+     */
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $company = $request->user()->company;
+        $template = WhatsappTemplate::with('channel')
+            ->where('company_id', $company->id)
+            ->find($id);
+
+        if (!$template) {
+            return ApiResponse::error('TEMPLATE_NOT_FOUND', 'validation', 'Plantilla no encontrada.', 404);
+        }
+
+        $deletedFromMeta = false;
+        if ($request->boolean('delete_from_meta', true) && $template->meta_template_id && $template->channel) {
+            $res = $this->meta->deleteTemplate($template->channel, $template->name, $company->metaConfig);
+            if ($res['success']) {
+                $deletedFromMeta = true;
+            } elseif (($res['error_code'] ?? '') !== 'META_TOKEN_EXPIRED') {
+                // Si no es token expirado, reportar error controlado salvo que el usuario pida borrado local forzado
+                if (!$request->boolean('force_local', false)) {
+                    return ApiResponse::fromWrapperResult($res);
+                }
+            }
+        }
+
+        $name = $template->name;
+        $template->delete();
+
+        return ApiResponse::ok(
+            ['deleted_name' => $name, 'deleted_from_meta' => $deletedFromMeta],
+            $deletedFromMeta
+                ? "Plantilla '{$name}' eliminada en Meta y en tu base de datos."
+                : "Plantilla '{$name}' eliminada de tu base de datos local."
+        );
+    }
+
     public function syncFromMeta(Request $request): JsonResponse
     {
         $company = $request->user()->company;
