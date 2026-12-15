@@ -144,18 +144,32 @@ class ProcessMetaWebhookJob implements ShouldQueue
             }
         }
 
-        $conv = WhatsappConversation::updateOrCreate(
+        $now = now();
+        $conv = WhatsappConversation::firstOrCreate(
             ['whatsapp_channel_id' => $channel->id, 'contact_phone' => $from],
             [
                 'company_id' => $channel->company_id,
                 'contact_name' => $contactName ?: $from,
                 'last_message_preview' => mb_substr($body, 0, 140),
-                'last_message_at' => now(),
-                'window_24h_expires_at' => now()->addHours(24),
+                'last_message_at' => $now,
+                'first_inbound_at' => $now,
+                'last_inbound_at' => $now,
+                'window_24h_expires_at' => $now->copy()->addHours(24),
                 'status' => 'open',
             ]
         );
-        $conv->increment('unread_count');
+        $conv->contact_name = $contactName ?: $conv->contact_name;
+        $conv->last_message_preview = mb_substr($body, 0, 140);
+        $conv->last_message_at = $now;
+        $conv->last_inbound_at = $now;
+        if (!$conv->first_inbound_at) {
+            $conv->first_inbound_at = $now;
+        }
+        $conv->window_24h_expires_at = $now->copy()->addHours(24);
+        $conv->status = 'open';
+        $conv->unread_count = ($conv->unread_count ?? 0) + 1;
+        $conv->messages_inbound_count = ($conv->messages_inbound_count ?? 0) + 1;
+        $conv->save();
 
         WhatsappMessage::firstOrCreate(
             ['wamid' => $message['id']],
@@ -163,12 +177,14 @@ class ProcessMetaWebhookJob implements ShouldQueue
                 'company_id' => $channel->company_id,
                 'whatsapp_conversation_id' => $conv->id,
                 'direction' => 'inbound',
+                'is_private_note' => false,
                 'type' => $type,
                 'body' => $body,
                 'media_r2_key' => $mediaKey,
                 'media_mime' => $mediaMime,
                 'media_size_bytes' => $mediaSize,
                 'delivery_status' => 'received',
+                'sent_at' => $now,
             ]
         );
 

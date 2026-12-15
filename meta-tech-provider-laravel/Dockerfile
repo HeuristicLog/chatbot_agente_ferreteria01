@@ -9,7 +9,8 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /var/www/html
 RUN composer create-project laravel/laravel . --no-interaction --prefer-dist \
     && composer require guzzlehttp/guzzle --no-interaction \
-    && php artisan install:api --no-interaction
+    && php artisan install:api --no-interaction \
+    && rm -f database/migrations/*_create_personal_access_tokens_table.php
 
 # 2. Copiar modulo Meta Tech Provider Multi-Empresa
 COPY config/meta.php config/meta.php

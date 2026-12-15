@@ -31,6 +31,7 @@ import MonitorHeartOutlinedIcon from '@mui/icons-material/MonitorHeartOutlined';
 import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined';
 import { apiRequest, getAuthToken, setAuthToken } from './api/client';
@@ -41,16 +42,27 @@ import { ChannelItem, ChannelsTab } from './components/ChannelsTab';
 import { TemplatesTab } from './components/TemplatesTab';
 import { InboxTab } from './components/InboxTab';
 import { UsageBillingTab } from './components/UsageBillingTab';
+import { AnalyticsSlaTab } from './components/AnalyticsSlaTab';
 import { MessagingMonitorTab } from './components/MessagingMonitorTab';
 import { MetaRequirementsTab } from './components/MetaRequirementsTab';
 
 const DRAWER_WIDTH = 276;
 
-type SectionKey = 'dashboard' | 'inbox' | 'templates' | 'usage' | 'config' | 'channels' | 'messaging' | 'requirements';
+type SectionKey =
+  | 'dashboard'
+  | 'inbox'
+  | 'sla'
+  | 'templates'
+  | 'usage'
+  | 'config'
+  | 'channels'
+  | 'messaging'
+  | 'requirements';
 
 const NAV_ITEMS: { key: SectionKey; label: string; subtitle: string; icon: React.ReactNode }[] = [
   { key: 'dashboard', label: 'Resumen Ejecutivo', subtitle: 'KPIs y estado general', icon: <DashboardOutlinedIcon /> },
-  { key: 'inbox', label: 'Bandeja de Entrada', subtitle: 'Chats PG + Media R2', icon: <ForumOutlinedIcon /> },
+  { key: 'inbox', label: 'Bandeja Chatwoot', subtitle: 'Favoritos, LexoRank y Notas', icon: <ForumOutlinedIcon /> },
+  { key: 'sla', label: 'SLA, Etiquetas y Auditoría', subtitle: 'Métricas al segundo y Tags', icon: <InsightsOutlinedIcon /> },
   { key: 'templates', label: 'Plantillas (CRUD)', subtitle: 'Crear, editar, borrar y publicar', icon: <ArticleOutlinedIcon /> },
   { key: 'usage', label: 'Consumo y Costos', subtitle: 'Cuota gratis, USD y tarjeta', icon: <RequestQuoteOutlinedIcon /> },
   { key: 'channels', label: 'Cloud API / Coexistencia', subtitle: 'Canales y límite MPS', icon: <DevicesOutlinedIcon /> },
@@ -343,6 +355,7 @@ export default function App() {
               />
             )}
             {section === 'inbox' && <InboxTab channels={channels} />}
+            {section === 'sla' && <AnalyticsSlaTab />}
             {section === 'usage' && <UsageBillingTab />}
             {section === 'config' && <CompanyConfigTab />}
             {section === 'channels' && <ChannelsTab onChannelsUpdated={setChannels} />}
