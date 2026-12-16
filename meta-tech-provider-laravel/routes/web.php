@@ -3,48 +3,107 @@
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => response()->json([
-    'service' => 'Meta Tech Provider SaaS API',
+    'service' => 'Octimel · Meta Tech Provider SaaS (Heuristiclog)',
     'status' => 'ok',
     'frontend' => 'http://localhost:5175',
     'legal' => [
         'privacy_policy' => url('/politica-privacidad'),
+        'terms_of_service' => url('/terminos-de-servicio'),
         'data_deletion' => url('/eliminacion-datos'),
     ],
 ]));
 
-// Páginas públicas obligatorias para Meta App Settings > Basic (200 OK sin login)
-Route::get('/politica-privacidad', function () {
-    $html = <<<'HTML'
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Política de Privacidad · Meta Tech Provider</title>
-<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:40px auto;padding:0 20px;line-height:1.6;color:#0f172a}h1{color:#0d7a6f}</style>
-</head><body>
-<h1>Política de Privacidad</h1>
-<p><strong>Última actualización:</strong> 2026</p>
-<p>Nuestra plataforma opera como Proveedor Tecnológico autorizado de WhatsApp Business API. Los datos tratados incluyen únicamente los identificadores de cuenta comercial (WABA ID, Phone Number ID), plantillas y mensajes necesarios para prestar el servicio de mensajería y soporte al cliente.</p>
-<h2>Seguridad y Cifrado</h2>
-<p>Todos los tokens de acceso y secretos de integración se almacenan cifrados en reposo mediante AES-256-CBC con autenticación HMAC-SHA256. Todas las comunicaciones se realizan exclusivamente sobre HTTPS/TLS y las firmas de webhooks se verifican mediante HMAC-SHA256.</p>
-<h2>Contacto y Derechos</h2>
-<p>Para solicitar acceso o eliminación de datos, consulta <a href="/eliminacion-datos">/eliminacion-datos</a> o escribe a privacidad@castor.ec.</p>
-</body></html>
+$renderLegalPage = static function (string $title, string $bodyHtml) {
+    $html = <<<HTML
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{$title} · Octimel (Heuristiclog)</title>
+  <style>
+    body{font-family:Inter,system-ui,-apple-system,sans-serif;max-width:820px;margin:40px auto;padding:0 20px 60px;line-height:1.65;color:#0f172a;background:#f8fafc}
+    main{background:#fff;padding:36px;border-radius:16px;border:1px solid #e2e8f0;box-shadow:0 4px 16px rgba(15,23,42,.05)}
+    h1{color:#0d7a6f;margin-top:0}
+    h2{color:#0f172a;margin-top:28px;font-size:1.15rem}
+    nav{margin-bottom:20px;font-size:.9rem}
+    nav a{color:#0d7a6f;margin-right:16px;text-decoration:none;font-weight:600}
+    footer{margin-top:32px;padding-top:16px;border-top:1px solid #e2e8f0;font-size:.85rem;color:#475569}
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/politica-privacidad">Política de Privacidad</a>
+    <a href="/terminos-de-servicio">Términos de Servicio</a>
+    <a href="/eliminacion-datos">Eliminación de Datos</a>
+  </nav>
+  <main>
+    {$bodyHtml}
+    <footer>
+      <strong>Octimel</strong> — Plataforma SaaS operada por <strong>Heuristiclog</strong> · Contacto: <a href="mailto:privacidad@heuristiclog.com">privacidad@heuristiclog.com</a>
+    </footer>
+  </main>
+</body>
+</html>
 HTML;
     return response($html, 200)->header('Content-Type', 'text/html; charset=UTF-8');
+};
+
+// 1. Política de Privacidad (Obligatoria Meta App Settings > Basic)
+Route::get('/politica-privacidad', function () use ($renderLegalPage) {
+    return $renderLegalPage('Política de Privacidad', <<<'HTML'
+<h1>Política de Privacidad — Octimel (Heuristiclog)</h1>
+<p><strong>Última actualización:</strong> 2026</p>
+<p><strong>Heuristiclog</strong>, operador de la plataforma SaaS <strong>Octimel</strong>, actúa como Proveedor Tecnológico (<em>Meta Tech Provider</em>) para la integración empresarial con <strong>WhatsApp Business Platform (Cloud API y Coexistencia)</strong>.</p>
+<h2>1. Datos que recopilamos y procesamos</h2>
+<ul>
+  <li>Identificadores técnicos de cuentas comerciales conectadas por el cliente: <code>WABA ID</code>, <code>Phone Number ID</code> y tokens OAuth autorizados mediante Embedded Signup.</li>
+  <li>Mensajes de texto, metadatos de entrega, plantillas de WhatsApp y archivos multimedia gestionados dentro de la bandeja omnicanal del cliente.</li>
+  <li>Registros de auditoría técnica, métricas de SLA y seguridad (dirección IP, fecha y hora de acciones administrativas).</li>
+</ul>
+<h2>2. Seguridad y Cifrado</h2>
+<ul>
+  <li>Todos los tokens de acceso y secretos de integración se cifran en reposo mediante <strong>AES-256-CBC con autenticación HMAC-SHA256</strong>.</li>
+  <li>Todas las comunicaciones utilizan exclusivamente <strong>HTTPS/TLS</strong> y las solicitudes de Webhooks se validan criptográficamente con <code>X-Hub-Signature-256</code>.</li>
+  <li>Aislamiento estricto multi-empresa (<em>Multi-Tenant</em>): ninguna empresa tiene acceso a los datos, plantillas o conversaciones de otra.</li>
+</ul>
+<h2>3. No venta de datos y cumplimiento Meta</h2>
+<p>Heuristiclog nunca vende, alquila ni comparte datos de conversaciones de WhatsApp con terceros para fines publicitarios. El procesamiento se limita estrictamente a la prestación del servicio contratado por la empresa cliente.</p>
+<h2>4. Derechos y Eliminación de Datos</h2>
+<p>Cualquier usuario o empresa puede solicitar acceso, rectificación o eliminación definitiva siguiendo las instrucciones en <a href="/eliminacion-datos">/eliminacion-datos</a> o escribiendo a <strong>privacidad@heuristiclog.com</strong>.</p>
+HTML);
 });
 
-Route::get('/eliminacion-datos', function () {
-    $html = <<<'HTML'
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Eliminación de Datos · Meta Tech Provider</title>
-<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:780px;margin:40px auto;padding:0 20px;line-height:1.6;color:#0f172a}h1{color:#0d7a6f}</style>
-</head><body>
-<h1>Instrucciones de Eliminación de Datos de Usuario</h1>
-<p>Si deseas revocar el acceso de tu cuenta de WhatsApp Business y eliminar todo el historial almacenado en nuestra plataforma:</p>
+// 2. Términos de Servicio (Obligatoria Meta App Settings > Basic + Cláusula Anti-Spam)
+Route::get('/terminos-de-servicio', function () use ($renderLegalPage) {
+    return $renderLegalPage('Términos de Servicio', <<<'HTML'
+<h1>Términos de Servicio — Octimel (Heuristiclog)</h1>
+<p><strong>Última actualización:</strong> 2026</p>
+<p>Al utilizar <strong>Octimel</strong> (propiedad de <strong>Heuristiclog</strong>), la empresa cliente acepta los presentes Términos de Servicio y las políticas oficiales de la Plataforma de WhatsApp Business de Meta.</p>
+<h2>1. Objeto del Servicio</h2>
+<p>Octimel provee una consola SaaS para conectar cuentas de WhatsApp Business mediante Cloud API o Coexistencia, gestionar una bandeja de entrada de atención al cliente, administrar plantillas aprobadas por Meta y medir acuerdos de nivel de servicio (SLA).</p>
+<h2>2. Uso Aceptable y Política Estricta Anti-Spam</h2>
+<ul>
+  <li>Queda estrictamente prohibido el envío de spam masivo no solicitado o mensajes a usuarios sin consentimiento previo (<em>opt-in</em>).</li>
+  <li>Fuera de la ventana de atención de 24 horas, el cliente únicamente podrá enviar plantillas previamente aprobadas por Meta.</li>
+  <li>Heuristiclog se reserva el derecho de suspender canales que incumplan las Políticas de Comercio o Mensajería de WhatsApp.</li>
+</ul>
+<h2>3. Facturación de Mensajes de Meta</h2>
+<p>Cada empresa cliente mantiene su propio método de pago registrado directamente en Meta Business Manager para cubrir las tarifas por mensaje cobradas por Meta, independientemente de la suscripción de software a Octimel.</p>
+<h2>4. Disponibilidad y Responsabilidad</h2>
+<p>Octimel implementa colas persistentes, reintentos automáticos y controles de velocidad (incluyendo el límite de 20 mps para Coexistencia). Heuristiclog no es responsable por interrupciones temporales de la infraestructura externa de Meta.</p>
+HTML);
+});
+
+// 3. Eliminación de Datos de Usuario (Data Deletion — Obligatoria Meta App Review)
+Route::get('/eliminacion-datos', function () use ($renderLegalPage) {
+    return $renderLegalPage('Eliminación de Datos', <<<'HTML'
+<h1>Instrucciones de Eliminación de Datos — Octimel (Heuristiclog)</h1>
+<p>En cumplimiento de las políticas de privacidad de Meta Platform, cualquier empresa o usuario final puede solicitar la eliminación completa de sus datos almacenados en <strong>Octimel</strong>:</p>
 <ol>
-  <li>Revoca los permisos de nuestra aplicación desde Meta Business Settings &gt; Integraciones de negocio.</li>
-  <li>Envía una solicitud a <strong>privacidad@castor.ec</strong> indicando tu número comercial o WABA ID.</li>
-  <li>Eliminaremos de forma permanente los tokens cifrados, conversaciones y archivos multimedia en Cloudflare R2 en un plazo máximo de 72 horas.</li>
+  <li><strong>Revocación en Meta:</strong> Ingresa a <em>Meta Business Settings &gt; Integraciones de negocio</em> y revoca los permisos de la aplicación <strong>Octimel</strong>.</li>
+  <li><strong>Solicitud directa a Heuristiclog:</strong> Envía un correo a <strong>privacidad@heuristiclog.com</strong> con el asunto <em>"Eliminación de Datos Octimel"</em> indicando tu correo registrado, número comercial o <code>WABA ID</code>.</li>
+  <li><strong>Confirmación y borrado definitivo:</strong> En un plazo máximo de <strong>72 horas hábiles</strong> eliminaremos de forma permanente tokens cifrados, historiales de conversaciones en PostgreSQL y archivos multimedia almacenados en Cloudflare R2, enviándote el comprobante de confirmación.</li>
 </ol>
-</body></html>
-HTML;
-    return response($html, 200)->header('Content-Type', 'text/html; charset=UTF-8');
+HTML);
 });

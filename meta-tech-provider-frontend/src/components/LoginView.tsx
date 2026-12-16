@@ -105,7 +105,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
           <Stack spacing={2.5}>
             <Chip
               icon={<VerifiedUserOutlinedIcon sx={{ color: '#5EEAD4 !important' }} />}
-              label="Plataforma Oficial Meta Tech Provider"
+              label="Octimel · Meta Tech Provider by Heuristiclog"
               sx={{
                 alignSelf: 'flex-start',
                 bgcolor: 'rgba(20, 184, 166, 0.16)',
@@ -114,7 +114,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
               }}
             />
             <Typography variant="h4" fontWeight={800} lineHeight={1.15}>
-              Conecta empresas a WhatsApp Business API con seguridad de clase mundial.
+              Octimel conecta tu empresa a WhatsApp Business API con seguridad de clase mundial.
             </Typography>
             <Typography variant="body1" sx={{ color: 'rgba(226, 232, 240, 0.8)' }}>
               Gestiona múltiples clientes, plantillas aprobadas, Cloud API y Coexistencia (20 mps) desde una sola
@@ -165,10 +165,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthenticated }) => {
                   </Avatar>
                   <Box>
                     <Typography variant="h6" lineHeight={1.2}>
-                      Meta Tech Provider
+                      Octimel
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      Acceso Seguro Multi-Empresa · Sanctum
+                      Plataforma WhatsApp Business · Heuristiclog
                     </Typography>
                   </Box>
                 </Stack>

@@ -145,14 +145,14 @@ export default function App() {
               fontSize: 16,
             }}
           >
-            MT
+            OC
           </Avatar>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="subtitle1" fontWeight={800} lineHeight={1.2} noWrap>
-              Meta Tech Provider
+              Octimel
             </Typography>
             <Typography variant="caption" color="text.secondary" noWrap display="block">
-              WhatsApp SaaS Console
+              by Heuristiclog · Tech Provider
             </Typography>
           </Box>
         </Stack>
