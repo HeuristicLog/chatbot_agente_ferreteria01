@@ -6,6 +6,7 @@ use App\Http\Controllers\Meta\CompanyConfigController;
 use App\Http\Controllers\Meta\FavoriteOrderController;
 use App\Http\Controllers\Meta\InboxController;
 use App\Http\Controllers\Meta\MessagingController;
+use App\Http\Controllers\Meta\OfferController;
 use App\Http\Controllers\Meta\OnboardingController;
 use App\Http\Controllers\Meta\TagController;
 use App\Http\Controllers\Meta\TemplateController;
@@ -79,6 +80,11 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
         Route::get('/analytics/sla', [AnalyticsSlaController::class, 'summary']);
         Route::post('/analytics/sla/policies', [AnalyticsSlaController::class, 'storePolicy']);
         Route::get('/agents', [AnalyticsSlaController::class, 'agents']);
+
+        // Optimización de Ofertas en Ventana Segura 23h 50m (Cost-Guard anti $0.0740)
+        Route::get('/offers/eligible', [OfferController::class, 'eligible']);
+        Route::get('/offers/check/{conversationId}', [OfferController::class, 'check']);
+        Route::post('/offers/send', [OfferController::class, 'send']);
 
         // Consumo y Costos + Monitor
         Route::get('/usage', [UsageController::class, 'summary']);

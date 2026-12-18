@@ -57,7 +57,7 @@ export const InboxTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }) =>
   const [tagFilter, setTagFilter] = useState<string>('');
   const [sortBy, setSortBy] = useState<'lexorank' | 'recent'>('lexorank');
 
-  const [replyType, setReplyType] = useState<'text' | 'template' | 'private_note'>('text');
+  const [replyType, setReplyType] = useState<'text' | 'template' | 'private_note' | 'offer_24h'>('text');
   const [replyText, setReplyText] = useState('');
   const [templateName, setTemplateName] = useState('notificacion_pedido_castor');
   const [feedback, setFeedback] = useState<ApiResponsePayload | null>(null);
@@ -178,15 +178,29 @@ export const InboxTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }) =>
     if (!selected?.id) return;
     setSending(true);
     setFeedback(null);
-    const payload =
-      replyType === 'template'
-        ? { type: 'template', template_name: templateName, language: 'es', parameters: [] }
-        : { type: replyType, body: replyText };
 
-    const res = await apiRequest(`/meta/inbox/conversations/${selected.id}/reply`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    let res: ApiResponsePayload;
+    if (replyType === 'offer_24h') {
+      res = await apiRequest('/meta/offers/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          conversation_id: selected.id,
+          body: replyText,
+          allow_paid_marketing_fallback: false,
+        }),
+      });
+    } else {
+      const payload =
+        replyType === 'template'
+          ? { type: 'template', template_name: templateName, language: 'es', parameters: [] }
+          : { type: replyType, body: replyText };
+
+      res = await apiRequest(`/meta/inbox/conversations/${selected.id}/reply`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
+
     setSending(false);
     setFeedback(res);
     if (res.success) setReplyText('');
@@ -268,9 +282,9 @@ export const InboxTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }) =>
         </Stack>
       </Stack>
 
-      {feedback && !feedback.success && (
-        <Alert severity="error" onClose={() => setFeedback(null)}>
-          <strong>{feedback.error_code}:</strong> {feedback.message}
+      {feedback && (
+        <Alert severity={feedback.success ? 'success' : 'warning'} onClose={() => setFeedback(null)}>
+          <strong>{feedback.success ? 'Enviado' : feedback.error_code}:</strong> {feedback.message}
         </Alert>
       )}
 
@@ -386,7 +400,11 @@ export const InboxTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }) =>
                     </Box>
                     <Chip
                       icon={selected.window_24h_open ? <CheckCircleOutlineIcon /> : <LockClockOutlinedIcon />}
-                      label={selected.window_24h_open ? '24h Abierta' : '24h Cerrada'}
+                      label={
+                        selected.window_24h_open
+                          ? `23h50m Segura: ${selected.window_24h_human_remaining || 'Abierta'}`
+                          : 'Ventana Cerrada · Cost-Guard'
+                      }
                       color={selected.window_24h_open ? 'success' : 'warning'}
                       size="small"
                     />
@@ -451,12 +469,18 @@ export const InboxTab: React.FC<{ channels: ChannelItem[] }> = ({ channels }) =>
                     borderTop: '1px solid rgba(15,23,42,0.08)',
                   }}
                 >
-                  <Stack direction="row" spacing={0.75} sx={{ mb: 1 }}>
+                  <Stack direction="row" spacing={0.75} sx={{ mb: 1 }} flexWrap="wrap" useFlexGap>
                     <Chip
                       size="small"
                       label="Texto WhatsApp"
                       color={replyType === 'text' ? 'primary' : 'default'}
                       onClick={() => setReplyType('text')}
+                    />
+                    <Chip
+                      size="small"
+                      label="🎁 Oferta Ahorro ($0)"
+                      color={replyType === 'offer_24h' ? 'success' : 'default'}
+                      onClick={() => setReplyType('offer_24h')}
                     />
                     <Chip
                       size="small"

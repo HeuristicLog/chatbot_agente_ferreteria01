@@ -39,7 +39,7 @@ class WhatsappConversation extends Model
         'sla_resolution_breached' => 'boolean',
     ];
 
-    protected $appends = ['window_24h_open'];
+    protected $appends = ['window_24h_open', 'window_24h_seconds_remaining', 'window_24h_human_remaining'];
 
     protected static function booted(): void
     {
@@ -73,6 +73,26 @@ class WhatsappConversation extends Model
 
     public function getWindow24hOpenAttribute(): bool
     {
-        return $this->window_24h_expires_at !== null && $this->window_24h_expires_at->isFuture();
+        return $this->getWindow24hSecondsRemainingAttribute() > 0;
+    }
+
+    public function getWindow24hSecondsRemainingAttribute(): int
+    {
+        if ($this->window_24h_expires_at === null) {
+            return 0;
+        }
+        $diff = (int) now('UTC')->diffInSeconds($this->window_24h_expires_at->copy()->utc(), false);
+        return max(0, $diff);
+    }
+
+    public function getWindow24hHumanRemainingAttribute(): string
+    {
+        $sec = $this->getWindow24hSecondsRemainingAttribute();
+        if ($sec <= 0) {
+            return 'Cerrada';
+        }
+        $h = intdiv($sec, 3600);
+        $m = intdiv($sec % 3600, 60);
+        return $h > 0 ? "{$h}h {$m}m" : "{$m}m";
     }
 }

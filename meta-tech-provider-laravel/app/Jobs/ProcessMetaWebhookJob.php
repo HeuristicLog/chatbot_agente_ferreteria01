@@ -8,6 +8,8 @@ use App\Models\WhatsappMessage;
 use App\Models\WhatsappUsageRecord;
 use App\Models\WhatsappWebhookEvent;
 use App\Services\CloudflareR2StorageService;
+use App\Services\OfferWindowGuardService;
+use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -144,28 +146,32 @@ class ProcessMetaWebhookJob implements ShouldQueue
             }
         }
 
-        $now = now();
+        // Usar el timestamp Unix UTC oficial enviado por Meta (nunca el reloj local) + Safety Buffer 23h 50m
+        $metaTs = isset($message['timestamp']) && is_numeric($message['timestamp']) ? (int) $message['timestamp'] : null;
+        $metaTimeUtc = $metaTs ? Carbon::createFromTimestampUTC($metaTs) : Carbon::now('UTC');
+        $safeWindowExpiry = OfferWindowGuardService::safeExpiryFromMetaTimestamp($metaTs);
+
         $conv = WhatsappConversation::firstOrCreate(
             ['whatsapp_channel_id' => $channel->id, 'contact_phone' => $from],
             [
                 'company_id' => $channel->company_id,
                 'contact_name' => $contactName ?: $from,
                 'last_message_preview' => mb_substr($body, 0, 140),
-                'last_message_at' => $now,
-                'first_inbound_at' => $now,
-                'last_inbound_at' => $now,
-                'window_24h_expires_at' => $now->copy()->addHours(24),
+                'last_message_at' => $metaTimeUtc,
+                'first_inbound_at' => $metaTimeUtc,
+                'last_inbound_at' => $metaTimeUtc,
+                'window_24h_expires_at' => $safeWindowExpiry,
                 'status' => 'open',
             ]
         );
         $conv->contact_name = $contactName ?: $conv->contact_name;
         $conv->last_message_preview = mb_substr($body, 0, 140);
-        $conv->last_message_at = $now;
-        $conv->last_inbound_at = $now;
+        $conv->last_message_at = $metaTimeUtc;
+        $conv->last_inbound_at = $metaTimeUtc;
         if (!$conv->first_inbound_at) {
-            $conv->first_inbound_at = $now;
+            $conv->first_inbound_at = $metaTimeUtc;
         }
-        $conv->window_24h_expires_at = $now->copy()->addHours(24);
+        $conv->window_24h_expires_at = $safeWindowExpiry;
         $conv->status = 'open';
         $conv->unread_count = ($conv->unread_count ?? 0) + 1;
         $conv->messages_inbound_count = ($conv->messages_inbound_count ?? 0) + 1;
@@ -184,7 +190,7 @@ class ProcessMetaWebhookJob implements ShouldQueue
                 'media_mime' => $mediaMime,
                 'media_size_bytes' => $mediaSize,
                 'delivery_status' => 'received',
-                'sent_at' => $now,
+                'sent_at' => $metaTimeUtc,
             ]
         );
 
