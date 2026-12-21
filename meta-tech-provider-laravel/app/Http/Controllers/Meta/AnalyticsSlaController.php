@@ -9,9 +9,11 @@ use App\Models\SlaPolicy;
 use App\Models\User;
 use App\Models\WhatsappConversation;
 use App\Services\AuditService;
+use App\Services\QuestionAnalyticsService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -121,5 +123,65 @@ class AnalyticsSlaController extends Controller
             ->get();
 
         return ApiResponse::ok($agents, 'Agentes de la empresa cargados.');
+    }
+
+    /**
+     * Análisis de preguntas de WhatsApp por día, número/canal y chat/cliente.
+     */
+    public function questions(Request $request, QuestionAnalyticsService $analytics): JsonResponse
+    {
+        $result = $analytics->analyze($request->user()->company_id, [
+            'from' => $request->query('from'),
+            'to' => $request->query('to'),
+            'channel_id' => $request->query('channel_id'),
+            'customer_phone' => $request->query('customer_phone'),
+            'category' => $request->query('category'),
+        ]);
+
+        return ApiResponse::ok($result, 'Análisis de preguntas por número, cliente y día generado.');
+    }
+
+    /**
+     * Exportación CSV (UTF-8 BOM compatible con Excel) del detalle de preguntas.
+     */
+    public function exportQuestionsCsv(Request $request, QuestionAnalyticsService $analytics): Response
+    {
+        $result = $analytics->analyze($request->user()->company_id, [
+            'from' => $request->query('from'),
+            'to' => $request->query('to'),
+            'channel_id' => $request->query('channel_id'),
+            'customer_phone' => $request->query('customer_phone'),
+            'category' => $request->query('category'),
+        ]);
+
+        $lines = [];
+        $lines[] = ['Fecha', 'Timestamp', 'Canal_WhatsApp', 'Nombre_Canal', 'Cliente_Telefono', 'Cliente_Nombre', 'Categoria', 'Pregunta'];
+
+        foreach ($result['questions_detail'] as $row) {
+            $lines[] = [
+                $row['date'],
+                $row['timestamp'],
+                $row['channel_number'],
+                $row['channel_name'],
+                $row['customer_phone'],
+                $row['customer_name'],
+                $row['primary_category'],
+                str_replace(["\r", "\n"], ' ', $row['question_text']),
+            ];
+        }
+
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, "\xEF\xBB\xBF"); // UTF-8 BOM para Excel
+        foreach ($lines as $line) {
+            fputcsv($stream, $line);
+        }
+        rewind($stream);
+        $csv = stream_get_contents($stream);
+        fclose($stream);
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="octimel_preguntas_whatsapp.csv"',
+        ]);
     }
 }

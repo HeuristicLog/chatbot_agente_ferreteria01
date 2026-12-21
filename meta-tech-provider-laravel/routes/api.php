@@ -76,9 +76,11 @@ Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
         Route::post('/favorites/toggle', [FavoriteOrderController::class, 'toggleFavorite']);
         Route::post('/order/move', [FavoriteOrderController::class, 'reorder']);
 
-        // Analítica SLA al segundo + Políticas SLA + Agentes + Auditoría Forense
+        // Analítica SLA al segundo + Políticas SLA + Agentes + Auditoría Forense + Preguntas WhatsApp
         Route::get('/analytics/sla', [AnalyticsSlaController::class, 'summary']);
         Route::post('/analytics/sla/policies', [AnalyticsSlaController::class, 'storePolicy']);
+        Route::get('/analytics/questions', [AnalyticsSlaController::class, 'questions']);
+        Route::get('/analytics/questions/export', [AnalyticsSlaController::class, 'exportQuestionsCsv']);
         Route::get('/agents', [AnalyticsSlaController::class, 'agents']);
 
         // Optimización de Ofertas en Ventana Segura 23h 50m (Cost-Guard anti $0.0740)
